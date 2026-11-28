@@ -432,3 +432,78 @@ export async function joinActiveCampaign(userId: string, campaignId: string) {
     .onConflictDoNothing({ target: [campaignCreators.campaignId, campaignCreators.userId] });
   return campaign;
 }
+
+/**
+ * The richer listing behind /explore (the Discover experience). Deliberately separate from
+ * listActiveCampaigns, which other callers and tests rely on keeping its narrow shape.
+ *
+ * Every field here is DERIVED from columns that already exist — nothing is invented and nothing is
+ * hardcoded. The campaigns table has no cover image, brand logo, category or curated-collection
+ * column, so the UI generates its artwork deterministically from the campaign id instead.
+ *
+ * `rate` is the campaign's Base Rate, which docs/PRODUCT_SPEC.md -> "Payout formula" defines as the
+ * CEILING on CPM (reached once the audience % hits the Divisor), so it is the correct "up to $X per
+ * 1K views" figure to advertise.
+ */
+export async function listDiscoverCampaigns(userId: string) {
+  const rows = await db
+    .select({
+      id: campaigns.id,
+      name: campaigns.name,
+      brandName: campaigns.brandName,
+      eligiblePlatforms: campaigns.eligiblePlatforms,
+      baseRate: campaigns.baseRate,
+      totalBudget: campaigns.totalBudget,
+      budgetSpent: campaigns.budgetSpent,
+      maxPayPerPost: campaigns.maxPayPerPost,
+      viewMinimum: campaigns.viewMinimum,
+      requireAnalyticsProof: campaigns.requireAnalyticsProof,
+      createdAt: campaigns.createdAt,
+    })
+    .from(campaigns)
+    .where(eq(campaigns.status, "active"))
+    .orderBy(asc(campaigns.name));
+  if (rows.length === 0) return [];
+
+  const ids = rows.map((r) => r.id);
+
+  // Which of these the viewer has already joined.
+  const joined = await db
+    .select({ campaignId: campaignCreators.campaignId })
+    .from(campaignCreators)
+    .where(and(eq(campaignCreators.userId, userId), inArray(campaignCreators.campaignId, ids)));
+  const joinedIds = new Set(joined.map((j) => j.campaignId));
+
+  // Creator head-count per campaign, suspended memberships excluded (they can't post).
+  const counts = await db
+    .select({ campaignId: campaignCreators.campaignId, n: sql<number>`count(*)::int` })
+    .from(campaignCreators)
+    .where(and(inArray(campaignCreators.campaignId, ids), eq(campaignCreators.suspended, false)))
+    .groupBy(campaignCreators.campaignId);
+  const countById = new Map(counts.map((c) => [c.campaignId, Number(c.n)]));
+
+  return rows.map((r) => {
+    const budget = Number(r.totalBudget);
+    const spent = Number(r.budgetSpent);
+    return {
+      id: r.id,
+      name: r.name,
+      brandName: r.brandName,
+      eligiblePlatforms: r.eligiblePlatforms,
+      joined: joinedIds.has(r.id),
+      creatorCount: countById.get(r.id) ?? 0,
+      rate: Number(r.baseRate),
+      maxPayPerPost: Number(r.maxPayPerPost),
+      viewMinimum: r.viewMinimum,
+      requireAnalyticsProof: r.requireAnalyticsProof,
+      budget,
+      spent,
+      remaining: Math.max(budget - spent, 0),
+      // 0..1, clamped: a campaign can't show more than a full bar even if spend overshoots.
+      progress: budget > 0 ? Math.min(spent / budget, 1) : 0,
+      createdAt: r.createdAt,
+    };
+  });
+}
+
+export type DiscoverCampaign = Awaited<ReturnType<typeof listDiscoverCampaigns>>[number];
