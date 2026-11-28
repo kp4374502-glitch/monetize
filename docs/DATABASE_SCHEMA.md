@@ -150,7 +150,8 @@ Supports multi-round review (a clip can be approved, later reverted, re-approved
 
 ## campaign\_channel\_posts
 
-Posts in a campaign's "Campaign channels" panel. Written by Owner/Admin only.
+Posts in a campaign's "Campaign channels" panel. Written by Owner/Admin only. The panel was removed
+from the UI (Nov 2026); the table and its rows are kept so the feature can be restored.
 
 - `id` (pk)
 - `campaign_id` (fk campaigns) — every query filters by it

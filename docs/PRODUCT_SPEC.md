@@ -430,7 +430,12 @@ Every campaign has the same cast: **Owner, Admin, Brand, Mod/CPE, Creator**. Cre
 - A creator can also be made a Mod/CPE on a campaign they joined: both memberships are kept and the Mod role wins. A Mod/CPE can never review, price or otherwise act on their **own** posts (another Mod, an Admin or the Owner has to).
 - A person can't be both Mod/CPE and Brand viewer on the same campaign, and an Owner/Admin can't be given a campaign-scoped role (they already see every campaign).
 
-## Campaign channels
+## Campaign channels (removed from the UI)
+
+**Removed Nov 2026:** the panel is no longer shown on campaign pages and its post/edit/delete UI is gone.
+The data was kept: the `campaign_channel_posts` / `campaign_channel_reads` tables, their rows, and the
+read/write service in `lib/channels/` (still covered by tests) remain, so the feature can be restored
+without data loss. The description below is how it worked.
 
 A Discord-style panel on every campaign page, in the right-hand column (on a phone it is a collapsed card between the stats and the "Add a post" card). Clicking a channel expands it; one channel is open at a time.
 
