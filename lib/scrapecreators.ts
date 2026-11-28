@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "./db/client";
 import { scrapeCreatorsCache } from "../drizzle/schema";
 import type { Platform } from "./clips/url";
+import { pickBrowserSafeImage } from "./clips/thumbnail";
 
 /**
  * The ONLY module that talks to ScrapeCreators (cost/rate-limit handling and caching live here).
@@ -83,7 +84,8 @@ export function parse(platform: Platform, j: any): ClipMetadata {
       views: num(get(j, `${s}.play_count`)),
       likes: num(get(j, `${s}.digg_count`)),
       caption: str(get(j, "aweme_detail.desc")),
-      thumbnailUrl: str(get(j, "aweme_detail.video.cover.url_list.0")),
+      // url_list is [HEIC, JPEG] of the same cover; HEIC only renders in Safari, so take the JPEG.
+      thumbnailUrl: pickBrowserSafeImage(get(j, "aweme_detail.video.cover.url_list")),
       isVideo: true,
       postedAt: dateFromEpochSeconds(get(j, "aweme_detail.create_time")),
     };

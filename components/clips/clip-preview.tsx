@@ -1,8 +1,10 @@
 import { ExternalLink } from "lucide-react";
 import { PLATFORM_CODES, PLATFORM_LABELS } from "@/lib/campaigns/schemas";
 import { effectiveViews } from "@/lib/clips/rules";
+import { isHeicUrl } from "@/lib/clips/thumbnail";
 import { cn } from "@/lib/utils";
 import type { ClipRow } from "./clip-parts";
+import { ThumbImage } from "./thumb-image";
 
 /**
  * A post's LINK PREVIEW — deliberately not a video player.
@@ -12,10 +14,11 @@ import type { ClipRow } from "./clip-parts";
  * (`thumbnail_url`, `caption`, `views`, `likes`), so a preview costs one remote image and nothing
  * in storage or bandwidth. Clicking opens the original post in a new tab.
  *
- * The thumbnail is a third-party CDN URL, so it is a plain <img> with `referrerPolicy="no-referrer"`
- * (matching the rest of the app) rather than next/image, which would need every platform CDN added
- * to remotePatterns. The platform tile sits BEHIND the image, so a thumbnail that 404s or is hotlink
- * blocked degrades to the tile with no client-side JS.
+ * The thumbnail is a third-party CDN URL, so it is a plain <img> (in ThumbImage) with
+ * `referrerPolicy="no-referrer"` (matching the rest of the app) rather than next/image, which would
+ * need every platform CDN added to remotePatterns. The platform tile sits BEHIND the image, and
+ * ThumbImage removes itself when the image fails (404, expired link, hotlink block, HEIC), so the
+ * tile shows instead of the browser's broken-image icon.
  */
 
 const ASPECT = {
@@ -44,16 +47,9 @@ export function ClipThumb({
       )}
     >
       <span aria-hidden>{PLATFORM_CODES[clip.platform as keyof typeof PLATFORM_CODES] ?? clip.platform.slice(0, 2).toUpperCase()}</span>
-      {clip.thumbnailUrl && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={clip.thumbnailUrl}
-          alt=""
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 h-full w-full object-cover"
-        />
-      )}
+      {/* A stored HEIC link (saved before the parser picked JPEG) can't render outside Safari: skip it
+          and show the tile until the next refresh replaces it. */}
+      {clip.thumbnailUrl && !isHeicUrl(clip.thumbnailUrl) && <ThumbImage src={clip.thumbnailUrl} />}
     </span>
   );
 }

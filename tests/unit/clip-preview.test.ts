@@ -10,6 +10,7 @@ const read = (p: string) => readFileSync(p, "utf8");
 
 const CLIP_SURFACES = [
   "components/clips/clip-preview.tsx",
+  "components/clips/thumb-image.tsx",
   "components/clips/clip-parts.tsx",
   "components/clips/review-queue.tsx",
   "components/clips/clip-history-browser.tsx",
@@ -40,14 +41,21 @@ describe("clips are links with previews, never embedded media", () => {
     expect(src).toContain('target="_blank"');
     expect(src).toContain('rel="noreferrer"');
     // Third-party CDN thumbnails must not leak the app's URLs as a referrer.
-    expect(src).toContain('referrerPolicy="no-referrer"');
+    expect(read("components/clips/thumb-image.tsx")).toContain('referrerPolicy="no-referrer"');
   });
 
   it("falls back to a platform tile when a thumbnail is missing or fails to load", () => {
     const src = read("components/clips/clip-preview.tsx");
-    // The tile is always rendered; the image sits on top of it, so a broken image degrades to it.
+    // The tile is always rendered; the image sits on top of it.
     expect(src).toContain("PLATFORM_CODES");
-    expect(src).toMatch(/absolute inset-0 h-full w-full object-cover/);
+    // A stored HEIC link is never rendered (only Safari can decode it).
+    expect(src).toMatch(/!isHeicUrl\(clip\.thumbnailUrl\)/);
+    // A failed image removes itself, so the browser's broken-image icon never covers the tile —
+    // including one that failed before hydration.
+    const img = read("components/clips/thumb-image.tsx");
+    expect(img).toMatch(/absolute inset-0 h-full w-full object-cover/);
+    expect(img).toMatch(/onError=\{\(\) => setFailed\(true\)\}/);
+    expect(img).toMatch(/complete && img\.naturalWidth === 0/);
   });
 });
 
