@@ -9,6 +9,15 @@ export const PLATFORM_LABELS: Record<(typeof PLATFORMS)[number], string> = {
   x: "X",
 };
 
+/** Two-letter marks for tight spaces (thumbnail fallbacks, card chips). Never a raw enum slice,
+ *  which would render "instagram" as "IN" and "youtube" as "YO". */
+export const PLATFORM_CODES: Record<(typeof PLATFORMS)[number], string> = {
+  tiktok: "TT",
+  instagram: "IG",
+  youtube: "YT",
+  x: "X",
+};
+
 /** The set of platforms a campaign accepts posts from. At least one. */
 export const eligiblePlatformsSchema = z.array(z.enum(PLATFORMS)).min(1, "Select at least one platform");
 

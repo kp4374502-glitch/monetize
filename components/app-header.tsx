@@ -4,6 +4,7 @@ import { AccountMenu } from "@/components/account-menu";
 import { Logo } from "@/components/logo";
 import { BrandRequestsLink } from "@/components/brand-requests-link";
 import { TeamLink } from "@/components/team-link";
+import { PayoutsLink } from "@/components/payouts-link";
 import { CampaignSwitcher } from "@/components/campaign-switcher";
 import { NotificationBell } from "@/components/notification-bell";
 import { buttonVariants } from "@/components/ui/button";
@@ -20,6 +21,7 @@ export function AppHeader() {
           <SignedIn>
             <BrandRequestsLink />
             <TeamLink />
+            <PayoutsLink />
             <Link href="/explore" className={buttonVariants({ variant: "ghost", size: "sm", className: "hidden sm:inline-flex" })}>
               Explore
             </Link>

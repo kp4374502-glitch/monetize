@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Card, SectionHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { DeleteClipButton } from "./delete-clip-button";
-import { CreatorPostNumber, EditReasonForm, PostNumber, Thumb, money } from "./clip-parts";
+import { CreatorPostNumber, EditReasonForm, PostNumber, money } from "./clip-parts";
+import { ClipThumbLink } from "./clip-preview";
 
 type History = Awaited<ReturnType<typeof getClipHistory>>;
 
@@ -42,7 +43,7 @@ export function ClipHistory({
           {history.paid.map(({ clip: c, creatorUsername, paidByUsername, postNumber, creatorPostNumber }) => (
             <li key={c.id} data-testid="paid-row">
               <Card innerClassName="flex items-center gap-4 p-4">
-                <Thumb clip={c} />
+                <ClipThumbLink clip={c} size="sm" />
                 <div className="min-w-0 flex-1 text-sm">
                   <div className="flex flex-wrap items-center gap-2">
                     <PostNumber n={postNumber} />
@@ -72,7 +73,7 @@ export function ClipHistory({
           {history.rejected.map(({ clip: c, creatorUsername, rejectedBy, postNumber, creatorPostNumber }) => (
             <li key={c.id} data-testid="rejected-row">
               <Card innerClassName="flex items-center gap-4 p-4">
-                <Thumb clip={c} />
+                <ClipThumbLink clip={c} size="sm" />
                 <div className="min-w-0 flex-1 text-sm">
                   <div className="flex flex-wrap items-center gap-2">
                     <PostNumber n={postNumber} />

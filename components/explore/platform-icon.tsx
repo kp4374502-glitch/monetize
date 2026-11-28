@@ -1,4 +1,4 @@
-import { PLATFORM_LABELS, PLATFORMS } from "@/lib/campaigns/schemas";
+import { PLATFORM_CODES, PLATFORM_LABELS, PLATFORMS } from "@/lib/campaigns/schemas";
 import { cn } from "@/lib/utils";
 
 type Platform = (typeof PLATFORMS)[number];
@@ -8,7 +8,7 @@ type Platform = (typeof PLATFORMS)[number];
  * and hand-redrawing the platforms' logos isn't something to ship, so these are short code chips
  * with the full platform name exposed to screen readers and on hover.
  */
-const CODES: Record<Platform, string> = { tiktok: "TT", instagram: "IG", youtube: "YT", x: "X" };
+const CODES = PLATFORM_CODES;
 
 export function PlatformIcons({
   platforms,

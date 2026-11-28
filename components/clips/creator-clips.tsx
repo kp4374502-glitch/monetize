@@ -5,7 +5,8 @@ import { Callout, Card, SectionHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { attachProofAction, refreshViewsAction, submitClipAction } from "@/app/campaigns/clip-actions";
 import { analyticsGateState, hasAnalyticsProof } from "@/lib/clips/rules";
-import { ClipApprovedBadge, PostNumber, StatusBadge, Stats, Thumb, money, type ClipRow } from "./clip-parts";
+import { ClipApprovedBadge, PostNumber, StatusBadge, Stats, money, type ClipRow } from "./clip-parts";
+import { ClipThumbLink } from "./clip-preview";
 
 const onDate = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -57,7 +58,7 @@ export function CreatorClips({
             <li key={c.id} data-testid="my-clip">
               <Card innerClassName="p-4">
                 <div className="flex gap-4">
-                  <Thumb clip={c} />
+                  <ClipThumbLink clip={c} size="sm" />
                   <div className="min-w-0 flex-1 space-y-2">
                     {/* Post Approved is purely informational -- shown above the real status, which still
                         reads "Awaiting analytics" through the whole pre-proof/pre-7-day period unchanged. */}

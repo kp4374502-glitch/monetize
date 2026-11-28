@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { clipApproveAction, markPaidAction, reviewAction } from "@/app/campaigns/clip-actions";
 import { canRejectInline, canSetManualViews } from "@/lib/clips/rules";
 import { DeleteClipButton } from "./delete-clip-button";
-import { AnalyticsProof, ClipApprovedBadge, CreatorPostNumber, InlineRejectForm, ManualViewsForm, PctForm, PostNumber, Stats, StatusBadge, Thumb, money, type ClipRow } from "./clip-parts";
+import { AnalyticsProof, ClipApprovedBadge, CreatorPostNumber, InlineRejectForm, ManualViewsForm, PctForm, PostNumber, Stats, StatusBadge, money, type ClipRow } from "./clip-parts";
+import { ClipLinkLine, ClipThumbLink } from "./clip-preview";
 
 function ClipApproveButton({ campaignId, clip }: { campaignId: string; clip: ClipRow }) {
   if (clip.clipApproved) return null;
@@ -73,7 +74,7 @@ export function ReviewQueue({
             <li key={c.id} data-testid="queue-row">
               <Card innerClassName="p-4">
                 <div className="flex gap-4">
-                  <Thumb clip={c} />
+                  <ClipThumbLink clip={c} size="lg" />
                   <div className="min-w-0 flex-1 space-y-2.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <PostNumber n={postNumber} />
@@ -81,10 +82,8 @@ export function ReviewQueue({
                       <ClipApprovedBadge clip={c} />
                       <span className="text-sm font-bold" data-testid="queue-creator">{creatorUsername}</span>
                       <CreatorPostNumber n={creatorPostNumber} />
-                      <a href={c.url} target="_blank" rel="noreferrer" className="truncate text-sm text-text-secondary underline-offset-2 hover:text-gold-light hover:underline">
-                        {c.url}
-                      </a>
                     </div>
+                    <ClipLinkLine clip={c} />
                     <Stats clip={c} />
                     {c.flaggedDuplicate && (
                       <Callout tone="warning" data-testid="dup-flag">
@@ -131,18 +130,19 @@ export function ReviewQueue({
           {awaitingPayment.map(({ clip: c, creatorUsername, postNumber, creatorPostNumber }) => (
             <li key={c.id} data-testid="payment-row">
               <Card innerClassName="p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                    <PostNumber n={postNumber} />
-                    <StatusBadge clip={c} analytics={requireAnalyticsProof} />
-                    <ClipApprovedBadge clip={c} />
-                    <span className="font-bold">{creatorUsername}</span>
-                    <CreatorPostNumber n={creatorPostNumber} />
-                    <a href={c.url} target="_blank" rel="noreferrer" className="truncate text-text-secondary underline-offset-2 hover:text-gold-light hover:underline">
-                      {c.url}
-                    </a>
-                    <Stats clip={c} />
-                    <span className="text-base font-medium tracking-[-0.03em] text-gold-light" data-testid="payment-amount">{money(c.payout)}</span>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <ClipThumbLink clip={c} size="sm" />
+                    <div className="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                      <PostNumber n={postNumber} />
+                      <StatusBadge clip={c} analytics={requireAnalyticsProof} />
+                      <ClipApprovedBadge clip={c} />
+                      <span className="font-bold">{creatorUsername}</span>
+                      <CreatorPostNumber n={creatorPostNumber} />
+                      <ClipLinkLine clip={c} showCaption={false} />
+                      <Stats clip={c} />
+                      <span className="text-base font-medium tracking-[-0.03em] text-gold-light" data-testid="payment-amount">{money(c.payout)}</span>
+                    </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {showPostApprove && <ClipApproveButton campaignId={campaignId} clip={c} />}

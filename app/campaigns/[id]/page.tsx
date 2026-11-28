@@ -20,6 +20,7 @@ import { ArchiveCampaignButton } from "@/components/campaigns/archive-campaign-b
 import { PlatformForm } from "@/components/campaigns/platform-form";
 import { DetailsForm } from "@/components/campaigns/details-form";
 import { PayoutSettingsForm } from "@/components/campaigns/payout-settings-form";
+import { CampaignPulse } from "@/components/campaigns/campaign-pulse";
 import { AssignForm, RemoveForm } from "@/components/team/assign-form";
 import { refreshCampaignViewsAction } from "../clip-actions";
 import { ActionForm } from "@/components/action-form";
@@ -117,6 +118,16 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
           <StatCard label="Earned" value={money(myEarned)} emphasis />
         </div>
       )}
+      {history && queue && (
+        <CampaignPulse
+          totalBudget={Number(campaign.totalBudget)}
+          budgetSpent={Number(campaign.budgetSpent)}
+          views={history.totals.views}
+          owed={Number(history.totals.owed)}
+          pendingCount={queue.pending.length}
+        />
+      )}
+
       {history && queue && (
         <div className={"grid grid-cols-2 gap-3 " + (panelChannels ? "sm:grid-cols-3" : "lg:grid-cols-5")} data-testid="totals">
           <StatCard label="Paid so far" value={money(history.totals.paid)} valueTestId="total-paid" emphasis />

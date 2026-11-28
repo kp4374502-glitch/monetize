@@ -7,7 +7,8 @@ import { analyticsGateState, canEnterPctInline, canRejectInline, canSetManualVie
 import type { ClipHistoryStatusFilter } from "@/lib/clips/service";
 import { AutoSubmitSelect } from "./auto-submit-select";
 import { DeleteClipButton } from "./delete-clip-button";
-import { AnalyticsProof, ClipApprovedBadge, CreatorPostNumber, EditReasonForm, InlineRejectForm, ManualViewsForm, PctForm, PostNumber, Stats, StatusBadge, Thumb, money, type ClipRow } from "./clip-parts";
+import { AnalyticsProof, ClipApprovedBadge, CreatorPostNumber, EditReasonForm, InlineRejectForm, ManualViewsForm, PctForm, PostNumber, Stats, StatusBadge, money, type ClipRow } from "./clip-parts";
+import { ClipLinkLine, ClipThumbLink } from "./clip-preview";
 
 type Row = { clip: ClipRow; creatorUsername: string; postNumber: number; creatorPostNumber: number | null };
 
@@ -207,7 +208,7 @@ export function ClipHistoryBrowser({
             return (
             <li key={c.id} data-testid="history-row">
               <Card innerClassName="flex flex-wrap items-center gap-4 p-4">
-                <Thumb clip={c} />
+                <ClipThumbLink clip={c} size="md" />
                 <div className="min-w-0 flex-1 text-sm">
                   <div className="flex flex-wrap items-center gap-2">
                     <PostNumber n={postNumber} />
@@ -215,9 +216,9 @@ export function ClipHistoryBrowser({
                     <ClipApprovedBadge clip={c} />
                     {showCreator && <span className="font-bold" data-testid="history-creator">{creatorUsername}</span>}
                     {showCreator && <CreatorPostNumber n={creatorPostNumber} />}
-                    <a href={c.url} target="_blank" rel="noreferrer" className="min-w-0 truncate text-text-secondary underline-offset-2 hover:text-gold-light hover:underline">
-                      {c.url}
-                    </a>
+                  </div>
+                  <div className="mt-1">
+                    <ClipLinkLine clip={c} />
                   </div>
                   <div className="mt-1">
                     <Stats clip={c} />

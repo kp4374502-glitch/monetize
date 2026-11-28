@@ -3,7 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "../db/client";
 import { campaigns, campaignCreators, clipReviewEvents, clips, users } from "../../drizzle/schema";
-import { getRoleForCampaign, requireRole } from "../auth/roles";
+import { getCampaignsForUser, getRoleForCampaign, requireRole } from "../auth/roles";
 import { fetchClipMetadata, type FetchOptions } from "../scrapecreators";
 import { notify } from "../notifications";
 import { isValidProofUrl, parseClipUrl } from "./url";
@@ -1255,3 +1255,71 @@ export async function getCampaignCreator(actorId: string, campaignId: string, cr
     .limit(1);
   return row ?? null;
 }
+
+/**
+ * Cross-campaign payouts overview for the /payouts page.
+ *
+ * Multi-tenant safety: this never selects clips unscoped. It first resolves the campaigns the actor
+ * holds owner/admin authority on (getCampaignsForUser already encodes platform Owner/Admin reach),
+ * then every clip query filters by `inArray(campaignId, allowed)`. An actor with no such campaign
+ * gets an empty overview rather than a broad read.
+ *
+ * Only Owner/Admin can mark paid (roleCanMarkPaid), so Mod-only campaigns are excluded: showing a
+ * reviewer money they cannot action would be noise.
+ */
+export async function getPayoutsOverview(actorId: string) {
+  const campaignsForUser = await getCampaignsForUser(actorId);
+  const allowed = campaignsForUser.filter((c) => roleCanMarkPaid(c.role as "owner" | "admin"));
+  const ids = allowed.map((c) => c.id);
+  const empty = { campaigns: [], owed: 0, paidAllTime: 0, creatorsOwed: 0, rows: [] as PayoutRow[] };
+  if (ids.length === 0) return empty;
+
+  const nameById = new Map(allowed.map((c) => [c.id, { name: c.name, brandName: c.brandName }]));
+
+  // Approved, unpaid, not deleted — the money actually owed right now.
+  const owedRows = await db
+    .select({ clip: clips, creatorUsername: users.username })
+    .from(clips)
+    .innerJoin(users, eq(users.id, clips.creatorUserId))
+    .where(
+      and(
+        inArray(clips.campaignId, ids),
+        eq(clips.status, "approved"),
+        eq(clips.paidStatus, "unpaid"),
+        isNull(clips.deletedAt),
+      ),
+    )
+    .orderBy(asc(clips.submittedAt));
+
+  // Paid total, summed in SQL so it stays exact over numeric columns.
+  const [paidAgg] = await db
+    .select({ total: sql<string>`coalesce(sum(${clips.payout}), 0)` })
+    .from(clips)
+    .where(and(inArray(clips.campaignId, ids), eq(clips.paidStatus, "paid"), isNull(clips.deletedAt)));
+
+  const rows: PayoutRow[] = owedRows.map(({ clip, creatorUsername }) => ({
+    clip,
+    creatorUsername,
+    campaignId: clip.campaignId,
+    campaignName: nameById.get(clip.campaignId)?.name ?? "",
+    brandName: nameById.get(clip.campaignId)?.brandName ?? "",
+  }));
+
+  const owed = rows.reduce((n, r) => n + Number(r.clip.payout ?? 0), 0);
+
+  return {
+    campaigns: allowed,
+    owed,
+    paidAllTime: Number(paidAgg?.total ?? 0),
+    creatorsOwed: new Set(rows.map((r) => r.creatorUsername)).size,
+    rows,
+  };
+}
+
+export type PayoutRow = {
+  clip: typeof clips.$inferSelect;
+  creatorUsername: string;
+  campaignId: string;
+  campaignName: string;
+  brandName: string;
+};

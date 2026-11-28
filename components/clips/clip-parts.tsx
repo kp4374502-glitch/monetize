@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { editRejectionReasonAction, reviewAction, setManualViewsAction, setPctAction } from "@/app/campaigns/clip-actions";
 import { effectiveViews, hasAnalyticsProof } from "@/lib/clips/rules";
+import { ClipThumb } from "./clip-preview";
 
 export type ClipRow = typeof clips.$inferSelect;
 
@@ -100,15 +101,9 @@ export function AnalyticsProof({ clip, campaignId }: { clip: ClipRow; campaignId
   return null;
 }
 
+/** The post's thumbnail, not linked. Prefer ClipThumbLink (clip-preview) wherever it can open the post. */
 export function Thumb({ clip }: { clip: ClipRow }) {
-  return clip.thumbnailUrl ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={clip.thumbnailUrl} alt="" className="h-20 w-14 shrink-0 rounded-lg object-cover ring-1 ring-subtle" referrerPolicy="no-referrer" />
-  ) : (
-    <div className="flex h-20 w-14 shrink-0 items-center justify-center rounded-lg bg-white/5 text-xs font-semibold uppercase text-text-secondary ring-1 ring-subtle">
-      {clip.platform.slice(0, 2)}
-    </div>
-  );
+  return <ClipThumb clip={clip} size="sm" />;
 }
 
 export function Stats({ clip }: { clip: ClipRow }) {
