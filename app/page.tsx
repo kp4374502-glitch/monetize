@@ -72,17 +72,18 @@ function Landing() {
         ))}
       </section>
 
-      {/* Closing CTA for creators: withdraw/view payouts (sign in first), or see the demo. */}
+      {/* Closing CTA for creators: straight to the campaigns (a signed-out visitor is sent to sign in, or
+          sign up and onboard, first, then lands back on /explore), or see the demo on the marketing site. */}
       <section className="border-t border-white/[0.08] px-4 py-14 text-center sm:py-20">
         <h2 className="mx-auto max-w-3xl text-[clamp(2rem,6.5vw,4.5rem)] font-medium leading-[1.02] tracking-[-0.05em]">
           <span className="block">Ready to withdraw</span>
           <span className="block">your payout?</span>
         </h2>
         <div className="mx-auto mt-10 flex w-full max-w-2xl flex-col gap-3 sm:flex-row sm:justify-center">
-          <Link href="/sign-in" className={buttonVariants({ variant: "primary", size: "lg", className: "min-h-14 flex-1" })}>
+          <Link href="/explore" className={buttonVariants({ variant: "primary", size: "lg", className: "min-h-14 flex-1" })}>
             View your payouts
           </Link>
-          <a href="https://usemonetize.co/#case-studies" className={buttonVariants({ variant: "outline", size: "lg", className: "min-h-14 flex-1" })}>
+          <a href="https://monetizex.in/#case-studies" className={buttonVariants({ variant: "outline", size: "lg", className: "min-h-14 flex-1" })}>
             See a Demo
           </a>
         </div>
