@@ -50,7 +50,7 @@ const okFetch = (views: number, postedDaysAgo: number | null = 30) =>
   (async () => ({ ok: true, status: 200, json: async () => tiktokBody(views, postedDaysAgo) })) as unknown as typeof fetch;
 const failFetch = (async () => ({ ok: false, status: 500, json: async () => ({}) })) as unknown as typeof fetch;
 const sleep = async () => {};
-// These posts are deliberately days old (see above), so the 30-minute submission window is switched off
+// These posts are deliberately days old (see above), so the 1-hour submission window is switched off
 // for them; the window itself is covered by its own describe block below.
 const opts = (views = 5000, postedDaysAgo: number | null = 30) => ({
   fetchImpl: okFetch(views, postedDaysAgo),
@@ -247,7 +247,7 @@ describe("submitClip", () => {
   });
 });
 
-describe("30-minute submission window", () => {
+describe("1-hour submission window", () => {
   // The real rule, switched on (the default) -- unlike opts() above.
   const postedMinutesAgo = (min: number) => ({ fetchImpl: okFetch(5000, min / 1440), sleep });
 
@@ -256,16 +256,21 @@ describe("30-minute submission window", () => {
     expect(clip.postedAt).not.toBeNull();
   });
 
-  it("refuses a post submitted 31 minutes after it went live, and saves nothing", async () => {
+  it("accepts a post submitted 45 minutes after it went live (late under the old 30-minute rule)", async () => {
+    const { clip } = await svc.submitClip("c1", camp, tiktok(), postedMinutesAgo(45));
+    expect(clip.postedAt).not.toBeNull();
+  });
+
+  it("refuses a post submitted 61 minutes after it went live, and saves nothing", async () => {
     const url = tiktok();
-    await expect(svc.submitClip("c1", camp, url, postedMinutesAgo(31))).rejects.toThrow(
-      /more than 30 minutes ago\. Links must be submitted within 30 minutes of posting/,
+    await expect(svc.submitClip("c1", camp, url, postedMinutesAgo(61))).rejects.toThrow(
+      /more than 1 hour ago\. Links must be submitted within 1 hour of posting/,
     );
     expect(await db.select().from(clips).where(eq(clips.url, url))).toHaveLength(0);
   });
 
   it("refuses a post that went live days ago", async () => {
-    await expect(svc.submitClip("c1", camp, tiktok(), { fetchImpl: okFetch(5000, 2), sleep })).rejects.toThrow(/30 minutes/);
+    await expect(svc.submitClip("c1", camp, tiktok(), { fetchImpl: okFetch(5000, 2), sleep })).rejects.toThrow(/1 hour/);
   });
 
   it("accepts a post whose time ScrapeCreators couldn't return, with posted_at left unknown", async () => {

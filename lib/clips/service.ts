@@ -18,7 +18,7 @@ import {
   computeEconomics,
   duplicateFlag,
   isSubmittedTooLate,
-  SUBMISSION_WINDOW_MINUTES,
+  SUBMISSION_WINDOW_LABEL,
   roleCanMarkPaid,
   roleCanOverride,
   startOfUtcDay,
@@ -162,11 +162,11 @@ export async function submitClip(
   const meta = await fetchClipMetadata(parsed.url, parsed.platform, fetchOpts);
   const views = meta.ok ? meta.data.views : 0;
 
-  // 30-minute submission window, measured from the post's own publish time. Unknown time = accepted
+  // Submission window (1 hour), measured from the post's own publish time. Unknown time = accepted
   // (shown to reviewers as "post time unknown"), never guessed -- see isSubmittedTooLate.
   if (fetchOpts?.enforceSubmissionWindow !== false && isSubmittedTooLate(meta.ok ? meta.data.postedAt : null, new Date())) {
     throw new Error(
-      `This post went live more than ${SUBMISSION_WINDOW_MINUTES} minutes ago. Links must be submitted within ${SUBMISSION_WINDOW_MINUTES} minutes of posting.`,
+      `This post went live more than ${SUBMISSION_WINDOW_LABEL} ago. Links must be submitted within ${SUBMISSION_WINDOW_LABEL} of posting.`,
     );
   }
 
