@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * The header's page links for the signed-in viewer's role:
+ *   - New campaign (amber pill): platform Owner only — the only other way in was the "Your campaigns"
+ *     page, which nothing in the header links to since the logo moved to the marketing site.
  *   - Brand requests (with its pending count) and Team: platform Owner only.
  *   - Payouts: Owner and Admins (whoever can mark a post paid; Mods never pay).
  *   - Explore: everyone.
@@ -24,10 +26,11 @@ export type NavItem = {
   href: string;
   label: string;
   badge?: number;
-  /** The bar look each link already had: Owner pages as outlined pills, the rest as plain text links. */
-  style: "subtle" | "ghost";
+  /** The bar look each link already had: Owner pages as outlined pills, the rest as plain text links;
+   *  "primary" (amber) for the one action link, New campaign. */
+  style: "subtle" | "ghost" | "primary";
   /** The breakpoint from which the link sits in the bar instead of the More menu. */
-  from: "md" | "lg";
+  from: "md" | "lg" | "xl";
 };
 
 /**
@@ -68,6 +71,7 @@ export const getNavItems = cache(async (): Promise<NavItem[] | null> => {
   return [
     ...(owner
       ? [
+          { href: "/campaigns/new", label: "New campaign", style: "primary", from: "xl" } as const,
           { href: "/brand-requests", label: "Brand requests", badge: pending, style: "subtle", from: "lg" } as const,
           { href: "/team", label: "Team", style: "subtle", from: "lg" } as const,
         ]
@@ -76,6 +80,10 @@ export const getNavItems = cache(async (): Promise<NavItem[] | null> => {
     { href: "/explore", label: "Explore", style: "ghost", from: "md" } as const,
   ];
 });
+
+/** Literal class names, so Tailwind's scanner sees every one. */
+const FROM_CLASS = { md: "md:inline-flex", lg: "lg:inline-flex", xl: "xl:inline-flex" } as const;
+const MENU_HIDDEN = { md: "md:hidden", lg: "lg:hidden", xl: "xl:hidden" } as const;
 
 const Badge = ({ n }: { n?: number }) =>
   n ? <span className="rounded-full bg-gold-gradient px-1.5 text-[10px] font-bold text-black">{n}</span> : null;
@@ -93,7 +101,7 @@ export async function HeaderNavLinks() {
           className={buttonVariants({
             variant: i.style,
             size: "sm",
-            className: cn(i.style === "subtle" && "text-sm font-medium", "hidden", i.from === "lg" ? "lg:inline-flex" : "md:inline-flex"),
+            className: cn(i.style !== "ghost" && "text-sm font-medium", "hidden", FROM_CLASS[i.from]),
           })}
         >
           {i.label}
@@ -109,13 +117,14 @@ export async function HeaderMoreMenu() {
   const items = await getNavItems();
   if (!items) return null;
   // Needed only below the widest breakpoint any of this viewer's links waits for.
-  const hiddenFrom = items.some((i) => i.from === "lg") ? "lg:hidden" : "md:hidden";
+  const widest = items.some((i) => i.from === "xl") ? "xl" : items.some((i) => i.from === "lg") ? "lg" : "md";
+  const hiddenFrom = MENU_HIDDEN[widest];
   return (
     <div className={cn("shrink-0", hiddenFrom)} data-testid="header-more">
       <Dropdown label="More pages" trigger={<Menu className="h-4 w-4" aria-hidden />} panelClassName="w-56" triggerClassName="h-8 w-8 px-0">
         <ul>
           {items.map((i) => (
-            <li key={i.href} className={i.from === "md" ? "md:hidden" : undefined}>
+            <li key={i.href} className={MENU_HIDDEN[i.from]}>
               <Link
                 href={i.href}
                 role="menuitem"

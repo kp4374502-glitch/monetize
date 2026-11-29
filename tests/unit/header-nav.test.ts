@@ -44,12 +44,12 @@ describe("header page links", () => {
     expect(barClass(bar, "Explore")).toContain("md:inline-flex");
   });
 
-  it("Owner: the More menu lists every link, only shows below lg, and drops Payouts/Explore from md", async () => {
+  it("Owner: the More menu lists every link, only shows below xl, and drops Payouts/Explore from md", async () => {
     const items = await getNavItems();
-    expect(items?.map((i) => i.label)).toEqual(["Brand requests", "Team", "Payouts", "Explore"]);
+    expect(items?.map((i) => i.label)).toEqual(["New campaign", "Brand requests", "Team", "Payouts", "Explore"]);
     const menu = await html(HeaderMoreMenu);
     expect(menu).toMatch(/data-testid="header-more"/);
-    expect(menu).toMatch(/class="[^"]*lg:hidden[^"]*" data-testid="header-more"/);
+    expect(menu).toMatch(/class="[^"]*xl:hidden[^"]*" data-testid="header-more"/);
     expect(menu).toMatch(/aria-label="More pages"/);
   });
 
@@ -83,5 +83,20 @@ describe("header page links", () => {
     expect(await getNavItems()).toBeNull();
     expect(await html(HeaderNavLinks)).toBe("");
     expect(await html(HeaderMoreMenu)).toBe("");
+  });
+
+  it("Owner: New campaign is an amber pill in the bar from xl, and in the More menu below that", async () => {
+    const items = await getNavItems();
+    expect(items?.[0]).toMatchObject({ href: "/campaigns/new", label: "New campaign", style: "primary", from: "xl" });
+    expect(barClass(await html(HeaderNavLinks), "New campaign")).toContain("xl:inline-flex");
+    // The menu (whose items render on open) stays available up to xl for it.
+    expect(await html(HeaderMoreMenu)).toMatch(/class="[^"]*xl:hidden[^"]*" data-testid="header-more"/);
+  });
+
+  it("only the platform Owner gets New campaign", async () => {
+    Object.assign(who, { owner: false, admin: true });
+    expect((await getNavItems())?.map((i) => i.href)).not.toContain("/campaigns/new");
+    Object.assign(who, { owner: false, admin: false, userId: "creator" });
+    expect((await getNavItems())?.map((i) => i.href)).not.toContain("/campaigns/new");
   });
 });
