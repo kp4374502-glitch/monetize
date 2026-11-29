@@ -149,13 +149,19 @@ export function startOfUtcDay(now: Date): Date {
 }
 
 /**
- * Submission window: a post's link must reach Monetize within 30 minutes of the post going live on its
+ * Submission window: a post's link must reach Monetize within 1 hour (60 minutes) of the post going live on its
  * platform (clips.posted_at, from ScrapeCreators -- never the submission time). A post submitted later is
  * refused outright, nothing saved. An unknown posted_at is NOT treated as late: the clip is accepted and
  * shows "post time unknown" so a reviewer can check it by hand (an API hiccup must not block creators).
- * Exactly 30:00 still counts as on time.
+ * Exactly 60:00 still counts as on time. (Was 30 minutes until Nov 2026.)
  */
-export const SUBMISSION_WINDOW_MINUTES = 30;
+export const SUBMISSION_WINDOW_MINUTES = 60;
+
+/** "1 hour" / "2 hours" / "45 minutes" -- how the window reads in messages to creators and reviewers. */
+export const SUBMISSION_WINDOW_LABEL =
+  SUBMISSION_WINDOW_MINUTES % 60 === 0
+    ? `${SUBMISSION_WINDOW_MINUTES / 60} hour${SUBMISSION_WINDOW_MINUTES === 60 ? "" : "s"}`
+    : `${SUBMISSION_WINDOW_MINUTES} minutes`;
 
 export function isSubmittedTooLate(postedAt: Date | null, now: Date = new Date()): boolean {
   if (postedAt === null) return false;

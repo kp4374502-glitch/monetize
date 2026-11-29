@@ -12,6 +12,7 @@ import {
   roleCanMarkPaid,
   roleCanOverride,
   startOfUtcDay,
+  SUBMISSION_WINDOW_LABEL,
   SUBMISSION_WINDOW_MINUTES,
   wouldExceedBudget,
 } from "@/lib/clips/rules";
@@ -19,23 +20,25 @@ import { isValidProofUrl, parseClipUrl } from "@/lib/clips/url";
 
 const campaign = { baseRate: 1, divisor: 50, maxPayPerPost: 500, viewMinimum: 1000 };
 
-describe("30-minute submission window", () => {
+describe("1-hour submission window", () => {
   const posted = new Date("2026-11-24T17:00:00Z");
   const at = (min: number, sec = 0) => new Date(posted.getTime() + min * 60_000 + sec * 1000);
-  it("is on time up to and including exactly 30:00 after posting", () => {
+  it("is on time up to and including exactly 60:00 after posting", () => {
     expect(isSubmittedTooLate(posted, at(0))).toBe(false);
-    expect(isSubmittedTooLate(posted, at(29, 59))).toBe(false);
-    expect(isSubmittedTooLate(posted, at(30))).toBe(false);
+    expect(isSubmittedTooLate(posted, at(59, 59))).toBe(false);
+    expect(isSubmittedTooLate(posted, at(30, 1))).toBe(false); // late under the old 30-minute rule, fine now
+    expect(isSubmittedTooLate(posted, at(60))).toBe(false);
   });
-  it("is late from 30:01 on", () => {
-    expect(isSubmittedTooLate(posted, at(30, 1))).toBe(true);
+  it("is late from 60:01 on", () => {
+    expect(isSubmittedTooLate(posted, at(60, 1))).toBe(true);
     expect(isSubmittedTooLate(posted, at(60 * 24 * 11))).toBe(true);
   });
   it("never treats an unknown post time as late", () => {
     expect(isSubmittedTooLate(null, at(9999))).toBe(false);
   });
-  it("uses a 30-minute window", () => {
-    expect(SUBMISSION_WINDOW_MINUTES).toBe(30);
+  it("uses a 1-hour window, worded as \"1 hour\"", () => {
+    expect(SUBMISSION_WINDOW_MINUTES).toBe(60);
+    expect(SUBMISSION_WINDOW_LABEL).toBe("1 hour");
   });
 });
 

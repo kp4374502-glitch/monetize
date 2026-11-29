@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Callout, Card, SectionHeader, StatCard } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/input";
 import { clipApproveAction, markPaidAction, reviewAction, setPostedAtAction } from "@/app/campaigns/clip-actions";
-import { analyticsGateState, canEnterPctInline, canRejectInline, canSetManualViews } from "@/lib/clips/rules";
+import { analyticsGateState, canEnterPctInline, canRejectInline, canSetManualViews, SUBMISSION_WINDOW_LABEL } from "@/lib/clips/rules";
 import type { ClipHistoryStatusFilter } from "@/lib/clips/service";
 import { AutoSubmitSelect } from "./auto-submit-select";
 import { DeleteClipButton } from "./delete-clip-button";
@@ -229,11 +229,11 @@ export function ClipHistoryBrowser({
                     </div>
                   )}
                   <p className="mt-1 text-xs text-text-secondary">Submitted {submittedOn(c.submittedAt)}</p>
-                  {/* 30-minute window: an unknown post time was let through, so a reviewer checks it by hand.
+                  {/* Submission window: an unknown post time was let through, so a reviewer checks it by hand.
                       (Proof-gated clips already say "Post date unknown" below; don't say it twice.) */}
                   {c.postedAt === null && !(gate.locked && gate.reason === "unknown_posted_at") && (
                     <p className="mt-1 text-xs text-amber-300" data-testid="posted-at-unknown">
-                      Post time unknown — couldn&apos;t check the 30-minute submission window. Check it by hand.
+                      Post time unknown — couldn&apos;t check the {SUBMISSION_WINDOW_LABEL} submission window. Check it by hand.
                     </p>
                   )}
                   {/* Instagram photo/carousel only (ScrapeCreators has no views for it). Hidden once paid
