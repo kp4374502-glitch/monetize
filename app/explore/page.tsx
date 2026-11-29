@@ -12,7 +12,8 @@ export default async function ExplorePage() {
   if (await needsOnboarding(userId)) redirect("/onboarding");
 
   return (
-    <main className="relative mx-auto max-w-7xl space-y-8 px-4 pb-28 pt-10 sm:px-6">
+    // pb-28 only from lg, where the command bar floats over the bottom of the page.
+    <main className="relative mx-auto max-w-7xl space-y-8 px-4 pb-12 pt-10 sm:px-6 lg:pb-28">
       <div>
         <h1 className="text-3xl font-medium tracking-[-0.045em] sm:text-4xl">
           Discover <span className="text-gold-light">campaigns</span>

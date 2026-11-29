@@ -188,7 +188,8 @@ export function ManualViewsForm({ campaignId, clip }: { campaignId: string; clip
 export function InlineRejectForm({ campaignId, clipId }: { campaignId: string; clipId: string }) {
   return (
     <ActionForm action={reviewAction.bind(null, campaignId, clipId)} className="flex flex-wrap items-center gap-2">
-      <Input name="reason" placeholder="Reason (required to reject)" className="min-w-56" />
+      {/* Full row and shrinkable on phones; from sm the 224px-minimum box it always was. */}
+      <Input name="reason" placeholder="Reason (required to reject)" className="min-w-0 basis-full sm:min-w-56 sm:basis-auto" />
       <Button type="submit" name="intent" value="reject" variant="danger" formNoValidate size="sm" data-testid="inline-reject">
         Reject
       </Button>
@@ -232,7 +233,7 @@ export function EditReasonForm({ campaignId, clipId, reason }: { campaignId: str
         Edit reason
       </summary>
       <ActionForm action={editRejectionReasonAction.bind(null, campaignId, clipId)} className="mt-1.5 flex flex-wrap items-center gap-2">
-        <Input name="reason" defaultValue={reason ?? ""} placeholder="Reason for rejection" required className="min-w-56 flex-1" data-testid="edit-reason-input" />
+        <Input name="reason" defaultValue={reason ?? ""} placeholder="Reason for rejection" required className="min-w-0 flex-1 basis-full sm:min-w-56 sm:basis-0" data-testid="edit-reason-input" />
         <Button type="submit" variant="outline" size="sm" data-testid="edit-reason-save">
           Save reason
         </Button>

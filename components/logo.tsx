@@ -17,11 +17,25 @@ export function LogoMark({ size = 36, className, priority = false }: { size?: nu
   );
 }
 
-export function Logo({ className, href = "/", label = "Monetize home" }: { className?: string; href?: string; label?: string }) {
+/**
+ * `compact`: the wordmark is hidden below `sm` (phones), leaving just the mark — the header needs that
+ * width for its controls. The link keeps its aria-label either way.
+ */
+export function Logo({
+  className,
+  href = "/",
+  label = "Monetize home",
+  compact = false,
+}: {
+  className?: string;
+  href?: string;
+  label?: string;
+  compact?: boolean;
+}) {
   return (
-    <Link href={href} className={cn("group inline-flex items-center gap-2", className)} aria-label={label}>
+    <Link href={href} className={cn("group inline-flex shrink-0 items-center gap-2", className)} aria-label={label}>
       <LogoMark size={36} priority />
-      <span className="text-lg font-semibold tracking-tight">Monetize</span>
+      <span className={cn("text-lg font-semibold tracking-tight", compact && "hidden sm:inline")}>Monetize</span>
     </Link>
   );
 }

@@ -14,8 +14,12 @@ const PROMPTS = [
 const ROTATE_MS = 3500;
 
 /**
- * The floating search bar pinned to the bottom of Discover. Filtering is live and local — the
- * campaign list is small and already on the client, so there is no round-trip to debounce.
+ * Discover's search bar. Filtering is live and local — the campaign list is small and already on the
+ * client, so there is no round-trip to debounce.
+ *
+ * From lg (1024px) it floats pinned to the bottom of the screen. Below that it sits in the page flow
+ * under the tabs instead: a floating bar on a phone or tablet covers whatever shelf heading happens
+ * to land at the bottom of the first screen, and there is no "/" key to summon it there anyway.
  */
 export function CommandBar({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -50,8 +54,11 @@ export function CommandBar({ value, onChange }: { value: string; onChange: (v: s
   }, [onChange]);
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-4 sm:pb-6">
-      <div className="pointer-events-auto flex w-full max-w-xl items-center gap-2.5 rounded-full border border-white/10 bg-black/85 px-4 py-2.5 shadow-2xl shadow-black/60 backdrop-blur-xl transition focus-within:border-gold-border/50">
+    <div
+      className="flex justify-center lg:pointer-events-none lg:fixed lg:inset-x-0 lg:bottom-0 lg:z-40 lg:px-4 lg:pb-6"
+      data-testid="explore-command-bar"
+    >
+      <div className="pointer-events-auto flex w-full items-center gap-2.5 rounded-full border border-white/10 bg-black/85 px-4 py-2.5 backdrop-blur-xl transition focus-within:border-gold-border/50 lg:max-w-xl lg:shadow-2xl lg:shadow-black/60">
         <Search className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden />
         <input
           ref={inputRef}

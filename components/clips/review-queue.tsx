@@ -105,7 +105,9 @@ export function ReviewQueue({
                     <div className="flex flex-wrap items-center gap-2 border-t border-subtle pt-3">
                       {showPostApprove && <ClipApproveButton campaignId={campaignId} clip={c} />}
                       <ActionForm action={reviewAction.bind(null, campaignId, c.id)} className="flex flex-1 flex-wrap items-center gap-2">
-                        <Input name="reason" placeholder="Reason (required to reject)" className="min-w-56 flex-1" />
+                        {/* Its own full row on phones (a fixed 224px minimum overflowed a 360px screen next to the
+                            thumbnail); from sm the same flexible box with a 224px minimum as before. */}
+                        <Input name="reason" placeholder="Reason (required to reject)" className="min-w-0 flex-1 basis-full sm:min-w-56 sm:basis-0" />
                         <Button type="submit" name="intent" value="approve" formNoValidate size="sm">
                           {requireAnalyticsProof ? "Analytics Approve" : "Approve"}
                         </Button>

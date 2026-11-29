@@ -2,33 +2,33 @@ import Link from "next/link";
 import { SignedIn, SignedOut } from "@clerk/nextjs";
 import { AccountMenu } from "@/components/account-menu";
 import { Logo } from "@/components/logo";
-import { BrandRequestsLink } from "@/components/brand-requests-link";
-import { TeamLink } from "@/components/team-link";
-import { PayoutsLink } from "@/components/payouts-link";
+import { HeaderMoreMenu, HeaderNavLinks } from "@/components/header-nav";
 import { CampaignSwitcher } from "@/components/campaign-switcher";
 import { NotificationBell } from "@/components/notification-bell";
 import { buttonVariants } from "@/components/ui/button";
 
-/** The one header for every page: logo, campaign switcher, notification bell, account/sign-out. */
+/**
+ * The one header for every page: logo, page links, campaign switcher, notification bell, account/sign-out.
+ * It must fit the narrowest phone (360px) with an Owner's full set of links, so page links fold into a
+ * "More" menu below 1024px (see HeaderNav) and the logo and switcher shrink to icons on phones.
+ */
 export function AppHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-subtle bg-bg-primary/85 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         {/* The logo goes to the marketing site. In the app, signed-in users move between their campaigns with the
             campaign switcher and reach active campaigns via Explore. */}
-        <Logo href="https://monetizex.in/" label="Monetize website" />
-        <nav className="flex items-center gap-2.5" aria-label="Main">
+        <Logo href="https://monetizex.in/" label="Monetize website" compact />
+        <nav className="flex min-w-0 items-center gap-2.5" aria-label="Main">
           <SignedIn>
-            <BrandRequestsLink />
-            <TeamLink />
-            <PayoutsLink />
-            <Link href="/explore" className={buttonVariants({ variant: "ghost", size: "sm", className: "hidden sm:inline-flex" })}>
-              Explore
-            </Link>
+            {/* Order matches the bar before HeaderNav existed: page links, then switcher, bell, account. The
+                More menu HeaderNav adds on narrower screens renders after the account button. */}
+            <HeaderNavLinks />
             <CampaignSwitcher />
             <NotificationBell />
             {/* The account menu carries "Sign out", and Manage account has a Devices tab */}
             <AccountMenu />
+            <HeaderMoreMenu />
           </SignedIn>
           <SignedOut>
             {/* Creators sign in / sign up from the homepage buttons; this one is for Owners and Admins. */}

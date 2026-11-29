@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
+import { LayoutGrid } from "lucide-react";
 import { getCampaignsForUser } from "@/lib/auth/roles";
 import { Dropdown } from "@/components/dropdown";
 import { Badge } from "@/components/ui/badge";
@@ -29,7 +30,9 @@ export async function CampaignSwitcher() {
       label="Switch campaign"
       trigger={
         <>
-          <span>Campaigns</span>
+          {/* Phones show an icon instead of the word; the button keeps its aria-label either way. */}
+          <LayoutGrid className="h-4 w-4 sm:hidden" aria-hidden />
+          <span className="hidden sm:inline">Campaigns</span>
           <span className="rounded-full bg-white/10 px-1.5 text-xs text-text-secondary">{list.length}</span>
         </>
       }

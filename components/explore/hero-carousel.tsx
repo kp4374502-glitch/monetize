@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { DiscoverCampaign } from "@/lib/campaigns/service";
 import { cn } from "@/lib/utils";
 import { CoverArt } from "./cover-art";
@@ -9,6 +10,9 @@ import { PlatformIcons } from "./platform-icon";
 import { compactMoney, rateLabel } from "./format";
 
 const AUTO_ADVANCE_MS = 7000;
+
+const ARROW =
+  "flex h-7 w-7 items-center justify-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-light/60";
 
 /**
  * The featured strip at the top of Discover: one slide per highlighted campaign, with the
@@ -82,7 +86,18 @@ export function HeroCarousel({ campaigns }: { campaigns: DiscoverCampaign[] }) {
       </div>
 
       {campaigns.length > 1 && (
-        <div className="absolute right-5 top-5 flex items-center gap-1.5 rounded-full bg-black/50 px-2.5 py-1.5 backdrop-blur-sm">
+        // Prev / dots / next share one pill in the top corner, clear of the slide's text at every width.
+        // Each control is a 24px+ tap target; the visible dot inside stays the reference's small dot/pill.
+        <div className="absolute right-3 top-3 flex items-center rounded-full bg-black/50 px-0.5 backdrop-blur-sm sm:right-5 sm:top-5">
+          <button
+            type="button"
+            onClick={() => goTo((active - 1 + campaigns.length) % campaigns.length)}
+            aria-label="Previous slide"
+            data-testid="hero-prev"
+            className={ARROW}
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden />
+          </button>
           {campaigns.map((c, i) => (
             <button
               key={c.id}
@@ -90,12 +105,25 @@ export function HeroCarousel({ campaigns }: { campaigns: DiscoverCampaign[] }) {
               onClick={() => goTo(i)}
               aria-label={`Go to slide ${i + 1}`}
               aria-current={i === active}
-              className={cn(
-                "h-1.5 rounded-full transition-all duration-300",
-                i === active ? "w-5 bg-white" : "w-1.5 bg-white/40 hover:bg-white/70",
-              )}
-            />
+              className="group flex h-7 min-w-6 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-light/60"
+            >
+              <span
+                className={cn(
+                  "block h-1.5 rounded-full transition-all duration-300 motion-reduce:transition-none",
+                  i === active ? "w-5 bg-white" : "w-1.5 bg-white/40 group-hover:bg-white/70",
+                )}
+              />
+            </button>
           ))}
+          <button
+            type="button"
+            onClick={() => goTo((active + 1) % campaigns.length)}
+            aria-label="Next slide"
+            data-testid="hero-next"
+            className={ARROW}
+          >
+            <ChevronRight className="h-4 w-4" aria-hidden />
+          </button>
         </div>
       )}
     </div>

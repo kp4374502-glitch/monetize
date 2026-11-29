@@ -105,11 +105,12 @@ export function ClipLinkLine({
         <span className="rounded-full border border-subtle bg-white/5 px-2 py-0.5 text-[11px] font-semibold text-text-secondary">
           {platform}
         </span>
+        {/* py-1.5 with an equal -my-1.5 gives the link a 32px-tall tap area without moving anything around it. */}
         <a
           href={clip.url}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 text-gold-light underline-offset-2 hover:underline"
+          className="-my-1.5 inline-flex min-h-8 items-center gap-1 py-1.5 text-gold-light underline-offset-2 hover:underline"
           data-testid="clip-open-post"
         >
           Open post

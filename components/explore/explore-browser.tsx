@@ -112,6 +112,9 @@ export function ExploreBrowser({ campaigns }: { campaigns: DiscoverCampaign[] })
         </div>
       )}
 
+      {/* In the page flow here below 1024px; floats at the bottom of the screen from 1024px (see CommandBar). */}
+      <CommandBar value={query} onChange={setQuery} />
+
       {filtered.length === 0 ? (
         <EmptyState searching={searching} onReset={() => { setQuery(""); setTab("all"); setJoinedOnly(false); setOpenOnly(false); }} />
       ) : searching ? (
@@ -168,8 +171,6 @@ export function ExploreBrowser({ campaigns }: { campaigns: DiscoverCampaign[] })
           </section>
         </>
       )}
-
-      <CommandBar value={query} onChange={setQuery} />
     </>
   );
 }
