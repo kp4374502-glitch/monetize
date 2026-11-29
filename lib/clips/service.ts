@@ -999,13 +999,15 @@ export async function getClipHistory(actorId: string, campaignId: string) {
 
   const [totals] = await db
     .select({
+      // Money that actually went out, so it matches campaigns.budget_spent: a paid post that was later
+      // soft-deleted still counts (it was paid). Owed and views only cover posts that still exist.
       paid: sql<string>`coalesce(sum(${clips.payout}) filter (where ${clips.paidStatus} = 'paid'), 0)`,
-      owed: sql<string>`coalesce(sum(${clips.payout}) filter (where ${clips.status} = 'approved' and ${clips.paidStatus} = 'unpaid'), 0)`,
+      owed: sql<string>`coalesce(sum(${clips.payout}) filter (where ${clips.status} = 'approved' and ${clips.paidStatus} = 'unpaid' and ${clips.deletedAt} is null), 0)`,
       // Every post on the campaign, any status; manual override wins (same as effectiveViews and the Dashboard's Total Views).
-      views: sql<string>`coalesce(sum(coalesce(${clips.manualViews}, ${clips.views})), 0)`,
+      views: sql<string>`coalesce(sum(coalesce(${clips.manualViews}, ${clips.views})) filter (where ${clips.deletedAt} is null), 0)`,
     })
     .from(clips)
-    .where(and(eq(clips.campaignId, campaignId), isNull(clips.deletedAt)));
+    .where(eq(clips.campaignId, campaignId));
 
   const nums = await loadPostNumbers(campaignId);
   return {
@@ -1291,11 +1293,12 @@ export async function getPayoutsOverview(actorId: string) {
     )
     .orderBy(asc(clips.submittedAt));
 
-  // Paid total, summed in SQL so it stays exact over numeric columns.
+  // Paid total, summed in SQL so it stays exact over numeric columns. Includes paid posts that were
+  // later soft-deleted: that money went out (it's in budget_spent), so "Paid all time" must show it.
   const [paidAgg] = await db
     .select({ total: sql<string>`coalesce(sum(${clips.payout}), 0)` })
     .from(clips)
-    .where(and(inArray(clips.campaignId, ids), eq(clips.paidStatus, "paid"), isNull(clips.deletedAt)));
+    .where(and(inArray(clips.campaignId, ids), eq(clips.paidStatus, "paid")));
 
   const rows: PayoutRow[] = owedRows.map(({ clip, creatorUsername }) => ({
     clip,

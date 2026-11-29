@@ -1050,6 +1050,28 @@ describe("deleteClip (soft delete — Owner/Admin only)", () => {
     expect(c1After.earned).toBe("0.00"); // every clip (including the paid one) is now deleted, so nothing is left to count
   });
 
+  it("a paid post that is later deleted still counts in Paid so far / Paid all time (the money went out, as budget_spent says)", async () => {
+    const campX = await freshCampaign("Delete after paying");
+    const paid = await approvedWithPayout(campX, "c1", 60, 4000);
+    await svc.markPaid("owner", campX, paid.id);
+    const owedOnly = await approvedWithPayout(campX, "c1", 60, 3000);
+
+    const before = await svc.getClipHistory("owner", campX);
+    const allBefore = await svc.getPayoutsOverview("owner");
+    expect(Number(before.totals.paid)).toBeGreaterThan(0);
+
+    await svc.deleteClip("owner", campX, paid.id);
+    await svc.deleteClip("owner", campX, owedOnly.id);
+
+    const after = await svc.getClipHistory("owner", campX);
+    const [campaign] = await db.select({ spent: campaigns.budgetSpent }).from(campaigns).where(eq(campaigns.id, campX));
+    expect(after.totals.paid).toBe(before.totals.paid); // still counted after the delete...
+    expect(Number(after.totals.paid)).toBe(Number(campaign.spent)); // ...and it matches budget_spent
+    expect(after.totals.owed).toBe("0.00"); // a deleted unpaid post is no longer owed
+    expect(after.paid.map((r) => r.clip.id)).not.toContain(paid.id); // the list itself still hides deleted posts
+    expect((await svc.getPayoutsOverview("owner")).paidAllTime).toBe(allBefore.paidAllTime);
+  });
+
   it("frees a PENDING (never-paid) clip's URL up for resubmission — by the same creator, or a different one", async () => {
     const campX = await freshCampaign("Delete frees URL");
     const url = tiktok();
