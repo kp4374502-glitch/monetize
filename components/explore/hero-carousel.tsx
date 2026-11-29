@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { DiscoverCampaign } from "@/lib/campaigns/service";
 import { cn } from "@/lib/utils";
-import { CoverArt } from "./cover-art";
+import { CampaignCover } from "./cover-art";
 import { PlatformIcons } from "./platform-icon";
 import { compactMoney, rateLabel } from "./format";
 
@@ -131,10 +131,10 @@ export function HeroCarousel({ campaigns }: { campaigns: DiscoverCampaign[] }) {
 }
 
 function HeroSlide({ campaign }: { campaign: DiscoverCampaign }) {
-  const { id, name, brandName, eligiblePlatforms, rate, remaining, joined } = campaign;
+  const { id, name, brandName, eligiblePlatforms, rate, remaining, joined, thumbnailUrl } = campaign;
   return (
     <div className="relative overflow-hidden rounded-[22px] border border-white/[0.08]">
-      <CoverArt seed={id} label={brandName} size="hero" className="h-[260px] w-full sm:h-[300px]" />
+      <CampaignCover id={id} brandName={brandName} thumbnailUrl={thumbnailUrl} size="hero" eager className="h-[260px] w-full sm:h-[300px]" />
       <div className="absolute inset-0 bg-gradient-to-t from-black via-black/55 to-transparent" />
 
       <div className="absolute inset-x-0 bottom-0 flex flex-col gap-3 p-5 sm:flex-row sm:items-end sm:justify-between sm:p-7">

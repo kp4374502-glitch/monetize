@@ -9,6 +9,7 @@ const isPublicRoute = createRouteMatcher([
   "/brand-signup(.*)", // access-code gate + Clerk sign-up; /brand-request (the request form) requires a session
   "/invite/(.*)",
   "/explore", // browsable signed out (public campaign cards only); opening or joining a campaign needs a session
+  "/api/campaign-thumbnail/(.*)", // the card images on public /explore
   "/api/cron/(.*)", // authenticated by CRON_SECRET inside the route, not by a Clerk session
 ]);
 

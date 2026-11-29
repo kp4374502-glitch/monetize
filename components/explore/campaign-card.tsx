@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Users } from "lucide-react";
 import type { DiscoverCampaign } from "@/lib/campaigns/service";
 import { cn } from "@/lib/utils";
-import { CoverArt } from "./cover-art";
+import { CampaignCover } from "./cover-art";
 import { PlatformIcons } from "./platform-icon";
 import { ageLabel, compactCount, compactMoney, rateLabel } from "./format";
 
@@ -11,10 +11,10 @@ import { ageLabel, compactCount, compactMoney, rateLabel } from "./format";
  * brand row -> title -> money row, with a budget progress bar pinned to the bottom edge.
  *
  * Every value is real campaign data. The one generated element is the cover art (no image column
- * exists yet) — see CoverArt.
+ * exists yet) — see CampaignCover / CoverArt.
  */
 export function CampaignCard({ campaign, className }: { campaign: DiscoverCampaign; className?: string }) {
-  const { id, name, brandName, eligiblePlatforms, joined, creatorCount, rate, spent, budget, progress, createdAt } =
+  const { id, name, brandName, eligiblePlatforms, joined, creatorCount, rate, spent, budget, progress, createdAt, thumbnailUrl } =
     campaign;
 
   return (
@@ -32,7 +32,7 @@ export function CampaignCard({ campaign, className }: { campaign: DiscoverCampai
       )}
     >
       <div className="relative">
-        <CoverArt seed={id} label={brandName} className="aspect-[16/10] w-full" />
+        <CampaignCover id={id} brandName={brandName} thumbnailUrl={thumbnailUrl} className="aspect-video w-full" />
         {joined && (
           <span className="absolute right-3 top-3 rounded-full border border-gold-border/50 bg-black/70 px-2.5 py-0.5 text-[11px] font-semibold text-gold-light backdrop-blur-sm">
             Joined

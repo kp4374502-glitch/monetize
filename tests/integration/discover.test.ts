@@ -114,10 +114,12 @@ describe("listDiscoverCampaigns", () => {
  * landing spot for /explore's "View campaign" and campaign links shared on Discord (previously a 404).
  */
 describe("getJoinableCampaign", () => {
-  it("an active campaign: only the public /explore fields, nothing financial", async () => {
+  it("an active campaign: only the public /explore fields and brief, nothing financial", async () => {
     const c = await campaignSvc.getJoinableCampaign(open);
     expect(c).toMatchObject({ id: open, name: "Open run", rate: 1.5, eligiblePlatforms: ["tiktok", "instagram"] });
-    expect(Object.keys(c!).sort()).toEqual(["baseRate", "brandName", "eligiblePlatforms", "id", "name", "rate"]);
+    expect(Object.keys(c!).sort()).toEqual([
+      "baseRate", "brandName", "description", "eligiblePlatforms", "id", "name", "rate", "referenceLinks", "thumbnailUrl",
+    ]); // the public brief, never the blob path
   });
 
   it("archived, paused or closed campaigns stay a plain 404", async () => {

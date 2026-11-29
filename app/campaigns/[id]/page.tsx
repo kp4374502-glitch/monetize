@@ -15,11 +15,15 @@ import { money } from "@/components/clips/clip-parts";
 import { effectiveViews } from "@/lib/clips/rules";
 import { getCampaignChannels } from "@/lib/channels/service";
 import { ChannelsPanel } from "@/components/channels/channels-panel";
-import { generateInviteLinkAction, revokeInviteLinkAction, setLifecycleAction } from "../actions";
+import { generateInviteLinkAction, revokeInviteLinkAction, setLifecycleAction, updateCampaignBriefAction } from "../actions";
 import { addBrandViewerAction, addModAction, removeBrandViewerAction, removeModAction, setPlatformsAction, updateDetailsAction, updatePayoutSettingsAction } from "../team-actions";
 import { ArchiveCampaignButton } from "@/components/campaigns/archive-campaign-button";
 import { PlatformForm } from "@/components/campaigns/platform-form";
 import { DetailsForm } from "@/components/campaigns/details-form";
+import { BriefForm } from "@/components/campaigns/brief-form";
+import { CampaignBrief } from "@/components/campaigns/campaign-brief";
+import { CampaignCover } from "@/components/explore/cover-art";
+import { thumbnailUrl } from "@/lib/campaigns/thumbnail";
 import { PayoutSettingsForm } from "@/components/campaigns/payout-settings-form";
 import { CampaignPulse } from "@/components/campaigns/campaign-pulse";
 import { AssignForm, RemoveForm } from "@/components/team/assign-form";
@@ -44,6 +48,8 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
   const role = (await getRoleForCampaign(userId, id))!;
 
   const canInvite = role === "owner" || role === "admin" || role === "mod";
+  const coverUrl = thumbnailUrl(id, campaign.thumbnailPath);
+  const hasBrief = !!coverUrl || !!campaign.description || campaign.referenceLinks.length > 0;
   const links = canInvite ? await listInviteLinks(userId, id) : [];
   const h = await headers();
   const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
@@ -118,6 +124,20 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
 
       <div className={panelChannels ? "grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]" : "space-y-8"}>
       <div className={panelChannels ? "space-y-8 lg:col-start-1" : "contents"}>
+      {hasBrief && (
+        <section data-testid="brief-section">
+          <Card innerClassName="p-0 overflow-hidden">
+            {coverUrl && (
+              <CampaignCover id={id} brandName={campaign.brandName} thumbnailUrl={coverUrl} eager className="aspect-video w-full" />
+            )}
+            {(campaign.description || campaign.referenceLinks.length > 0) && (
+              <div className="p-5">
+                <CampaignBrief description={campaign.description} referenceLinks={campaign.referenceLinks} />
+              </div>
+            )}
+          </Card>
+        </section>
+      )}
       {role === "creator" && (
         <div className="grid grid-cols-3 gap-3" data-testid="totals">
           <StatCard label="Posts" value={myClips.length.toLocaleString()} />
@@ -222,6 +242,23 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
           <SectionHeader title="Campaign details" description="Rename the campaign or its brand. Shows everywhere the campaign appears, for everyone on it." />
           <Card>
             <DetailsForm action={updateDetailsAction.bind(null, id)} brandName={campaign.brandName} name={campaign.name} />
+          </Card>
+        </section>
+      )}
+
+      {isAdmin && (
+        <section data-testid="brief-edit-section">
+          <SectionHeader
+            title="Campaign brief"
+            description="Thumbnail, description and reference materials. Shown to every creator, before and after they join."
+          />
+          <Card>
+            <BriefForm
+              action={updateCampaignBriefAction.bind(null, id)}
+              description={campaign.description}
+              referenceLinks={campaign.referenceLinks}
+              thumbnailUrl={coverUrl}
+            />
           </Card>
         </section>
       )}

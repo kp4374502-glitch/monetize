@@ -23,6 +23,7 @@ const campaign = (id: string, name: string): DiscoverCampaign => ({
   eligiblePlatforms: ["tiktok"],
   joined: false,
   creatorCount: 3,
+  thumbnailUrl: null,
   rate: 1,
   maxPayPerPost: 100,
   viewMinimum: 1000,

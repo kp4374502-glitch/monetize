@@ -9,6 +9,8 @@ const base = {
   totalBudget: 10000,
   modMarkPaidThreshold: 50,
   eligiblePlatforms: ["tiktok"],
+  description: "Post a clip about the launch.",
+  referenceLinks: ["https://docs.google.com/document/d/brief"],
 };
 
 describe("campaign input validation", () => {
