@@ -1,4 +1,6 @@
 import { createCampaignAction } from "@/app/campaigns/actions";
+import { ActionForm } from "@/components/action-form";
+import { DescriptionField, ReferenceLinksField, ThumbnailField } from "@/components/campaigns/brief-fields";
 import { PLATFORMS, PLATFORM_LABELS } from "@/lib/campaigns/schemas";
 import { Button } from "@/components/ui/button";
 import { Card, SectionHeader } from "@/components/ui/card";
@@ -10,8 +12,8 @@ import { Select } from "@/components/ui/select";
 export function NewCampaignForm({ brands = [] }: { brands?: { userId: string; brandName: string; username: string }[] }) {
   return (
     <main className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
-      <SectionHeader title="New campaign" description="Set the brand, the payout formula and the rules creators follow." />
-      <form action={createCampaignAction} className="grid gap-5">
+      <SectionHeader title="New campaign" description="Set the brand, the brief creators see, the payout formula and the rules creators follow." />
+      <ActionForm action={createCampaignAction} className="grid gap-5">
         <Card>
           <h2 className="mb-4 text-sm font-bold uppercase tracking-widest text-text-secondary">Campaign</h2>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -33,6 +35,16 @@ export function NewCampaignForm({ brands = [] }: { brands?: { userId: string; br
                 </Select>
               </Field>
             )}
+          </div>
+        </Card>
+
+        <Card>
+          <h2 className="mb-1 text-sm font-bold uppercase tracking-widest text-text-secondary">Campaign brief</h2>
+          <p className="mb-4 text-sm text-text-secondary">What creators see on Discover, the Join screen and the campaign page.</p>
+          <div className="grid gap-5">
+            <ThumbnailField required />
+            <DescriptionField />
+            <ReferenceLinksField />
           </div>
         </Card>
 
@@ -72,7 +84,7 @@ export function NewCampaignForm({ brands = [] }: { brands?: { userId: string; br
         <div className="flex justify-end">
           <Button type="submit" size="lg">Get Live</Button>
         </div>
-      </form>
+      </ActionForm>
     </main>
   );
 }

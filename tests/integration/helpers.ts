@@ -23,4 +23,7 @@ export const validCampaign = {
   modMarkPaidThreshold: 50,
   dailySubmissionLimit: 100,
   eligiblePlatforms: ["tiktok", "youtube"],
+  // Required on new campaigns since Nov 2026 (the thumbnail is passed separately, and optional at the service).
+  description: "Post a 30-60s clip about the launch.",
+  referenceLinks: ["https://docs.google.com/document/d/brief"],
 };

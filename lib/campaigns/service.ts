@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { db } from "../db/client";
 import {
   campaigns,
@@ -17,14 +17,24 @@ import {
 } from "../../drizzle/schema";
 import { getRoleForCampaign, isPlatformAdmin, isPlatformOwner, requireRole } from "../auth/roles";
 import { isApprovedBrand } from "../brand/service";
-import { campaignDetailsSchema, createCampaignSchema, eligiblePlatformsSchema, payoutSettingsSchema, updateCampaignSchema } from "./schemas";
+import {
+  campaignBriefSchema,
+  campaignDetailsSchema,
+  createCampaignSchema,
+  eligiblePlatformsSchema,
+  payoutSettingsSchema,
+  updateCampaignSchema,
+  type CampaignInput,
+} from "./schemas";
+import { checkThumbnail, thumbnailUrl } from "./thumbnail";
+import { vercelThumbnailStore, type ThumbnailStore } from "./thumbnail-store";
 
 /**
  * Tenant-scoped campaign operations. Every function takes the acting user explicitly and checks
  * the role BEFORE touching data; every query on campaign-scoped tables filters by campaign_id.
  */
 
-const toDb = (i: ReturnType<typeof createCampaignSchema.parse>) => ({
+const toDb = (i: CampaignInput) => ({
   brandName: i.brandName,
   name: i.name,
   baseRate: String(i.baseRate),
@@ -42,7 +52,13 @@ const toDb = (i: ReturnType<typeof createCampaignSchema.parse>) => ({
  * APPROVED brand's user id to assign them as the campaign's owner instead (ownership is transferable
  * per the spec). The platform Owner keeps owner authority on every campaign either way.
  */
-export async function createCampaign(actorId: string, input: unknown, brandOwnerUserId?: string | null) {
+export async function createCampaign(
+  actorId: string,
+  input: unknown,
+  brandOwnerUserId?: string | null,
+  thumbnail?: Uint8Array | null,
+  store: ThumbnailStore = vercelThumbnailStore,
+) {
   if (!(await isPlatformOwner(actorId))) {
     throw new Error("Access denied: only the platform Owner can create campaigns.");
   }
@@ -50,11 +66,77 @@ export async function createCampaign(actorId: string, input: unknown, brandOwner
   if (brandOwnerUserId && !(await isApprovedBrand(brandOwnerUserId))) {
     throw new Error("That brand hasn't been approved, so it can't be assigned as a campaign owner.");
   }
+  // Checked before anything is stored, so a bad image never leaves a half-made campaign behind.
+  // (Required from the new-campaign form — createCampaignAction refuses a missing one.)
+  const thumbnailPath = thumbnail ? await storeThumbnail(thumbnail, store) : null;
+  try {
+    const [row] = await db
+      .insert(campaigns)
+      .values({
+        ...toDb(data),
+        description: data.description,
+        referenceLinks: data.referenceLinks,
+        thumbnailPath,
+        ownerUserId: brandOwnerUserId || actorId,
+      })
+      .returning();
+    return row;
+  } catch (e) {
+    if (thumbnailPath) await store.del(thumbnailPath).catch(() => {}); // don't orphan the upload
+    throw e;
+  }
+}
+
+/** Validates and uploads a thumbnail; returns its blob pathname. Throws a creator-readable error. */
+async function storeThumbnail(bytes: Uint8Array, store: ThumbnailStore): Promise<string> {
+  const check = checkThumbnail(bytes);
+  if (!check.ok) throw new Error(check.error);
+  const pathname = `campaign-thumbnails/${randomUUID()}.${check.extension}`;
+  await store.put(pathname, bytes, check.contentType);
+  return pathname;
+}
+
+/**
+ * Owner/Admin: edit the campaign brief — description and 1-4 reference links, and optionally replace
+ * the thumbnail (null/omitted keeps the current one). The old image is deleted only after the new one
+ * is saved, so a failure never leaves the campaign without its picture.
+ */
+export async function updateCampaignBrief(
+  actorId: string,
+  campaignId: string,
+  input: unknown,
+  thumbnail?: Uint8Array | null,
+  store: ThumbnailStore = vercelThumbnailStore,
+) {
+  await requireRole(actorId, campaignId, "admin");
+  const { description, referenceLinks } = campaignBriefSchema.parse(input);
+  const [current] = await db
+    .select({ thumbnailPath: campaigns.thumbnailPath })
+    .from(campaigns)
+    .where(eq(campaigns.id, campaignId))
+    .limit(1);
+  const newPath = thumbnail ? await storeThumbnail(thumbnail, store) : null;
   const [row] = await db
-    .insert(campaigns)
-    .values({ ...toDb(data), ownerUserId: brandOwnerUserId || actorId })
-    .returning();
+    .update(campaigns)
+    .set({ description, referenceLinks, ...(newPath ? { thumbnailPath: newPath } : {}) })
+    .where(eq(campaigns.id, campaignId))
+    .returning({ id: campaigns.id, thumbnailPath: campaigns.thumbnailPath });
+  if (newPath && current?.thumbnailPath) await store.del(current.thumbnailPath).catch(() => {});
   return row;
+}
+
+/**
+ * The thumbnail's blob pathname, for the public image route. Thumbnails are public by design (Discover
+ * is public), and the route needs the campaign's unguessable id, so no role check here.
+ */
+export async function getCampaignThumbnailPath(campaignId: string): Promise<string | null> {
+  if (!UUID.test(campaignId)) return null;
+  const [row] = await db
+    .select({ thumbnailPath: campaigns.thumbnailPath })
+    .from(campaigns)
+    .where(eq(campaigns.id, campaignId))
+    .limit(1);
+  return row?.thumbnailPath ?? null;
 }
 
 /**
@@ -451,11 +533,16 @@ export async function getJoinableCampaign(campaignId: string) {
       brandName: campaigns.brandName,
       eligiblePlatforms: campaigns.eligiblePlatforms,
       baseRate: campaigns.baseRate,
+      description: campaigns.description,
+      referenceLinks: campaigns.referenceLinks,
+      thumbnailPath: campaigns.thumbnailPath,
     })
     .from(campaigns)
     .where(and(eq(campaigns.id, campaignId), eq(campaigns.status, "active")))
     .limit(1);
-  return row ? { ...row, rate: Number(row.baseRate) } : null;
+  if (!row) return null;
+  const { thumbnailPath, ...rest } = row;
+  return { ...rest, rate: Number(row.baseRate), thumbnailUrl: thumbnailUrl(row.id, thumbnailPath) };
 }
 
 /**
@@ -483,6 +570,7 @@ export async function listDiscoverCampaigns(userId: string | null) {
       maxPayPerPost: campaigns.maxPayPerPost,
       viewMinimum: campaigns.viewMinimum,
       requireAnalyticsProof: campaigns.requireAnalyticsProof,
+      thumbnailPath: campaigns.thumbnailPath,
       createdAt: campaigns.createdAt,
     })
     .from(campaigns)
@@ -528,6 +616,7 @@ export async function listDiscoverCampaigns(userId: string | null) {
       remaining: Math.max(budget - spent, 0),
       // 0..1, clamped: a campaign can't show more than a full bar even if spend overshoots.
       progress: budget > 0 ? Math.min(spent / budget, 1) : 0,
+      thumbnailUrl: thumbnailUrl(r.id, r.thumbnailPath),
       createdAt: r.createdAt,
     };
   });

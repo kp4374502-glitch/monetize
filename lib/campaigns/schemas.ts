@@ -63,7 +63,45 @@ export const payoutSettingsSchema = z.object({
 /** Just the descriptive details. Renaming never touches payout settings, platforms or status. */
 export const campaignDetailsSchema = campaignFieldsSchema.pick({ brandName: true, name: true });
 
-export const createCampaignSchema = campaignFieldsSchema;
+/** How many reference links a campaign carries: at least 1, at most 4. */
+export const MIN_REFERENCE_LINKS = 1;
+export const MAX_REFERENCE_LINKS = 4;
+export const MAX_DESCRIPTION_LENGTH = 2000;
+
+const referenceLink = z
+  .string()
+  .trim()
+  .max(2048, "That link is too long")
+  .refine((v) => {
+    try {
+      const u = new URL(v);
+      return (u.protocol === "https:" || u.protocol === "http:") && !!u.hostname;
+    } catch {
+      return false;
+    }
+  }, "Each reference link must be a full web address starting with https://");
+
+/**
+ * The campaign brief: what creators read before and after joining. Description and 1-4 reference links
+ * (Google Docs, Drive, videos, images, brand assets) — blank link boxes are dropped before counting.
+ * The thumbnail is a file, so it's checked separately (lib/campaigns/thumbnail.ts).
+ */
+export const campaignBriefSchema = z.object({
+  description: z
+    .string({ error: "Description is required" })
+    .trim()
+    .min(1, "Description is required")
+    .max(MAX_DESCRIPTION_LENGTH, `Keep the description under ${MAX_DESCRIPTION_LENGTH} characters`),
+  referenceLinks: z.preprocess(
+    (v) => (Array.isArray(v) ? v.filter((x) => !(typeof x === "string" && x.trim() === "")) : v),
+    z
+      .array(referenceLink)
+      .min(MIN_REFERENCE_LINKS, "Add at least one reference link")
+      .max(MAX_REFERENCE_LINKS, `Add at most ${MAX_REFERENCE_LINKS} reference links`),
+  ),
+});
+
+export const createCampaignSchema = campaignFieldsSchema.extend(campaignBriefSchema.shape);
 export const updateCampaignSchema = campaignFieldsSchema;
 
 export type CampaignInput = z.infer<typeof campaignFieldsSchema>;

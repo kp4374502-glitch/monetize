@@ -90,3 +90,36 @@ export function CoverArt({
     </div>
   );
 }
+
+/**
+ * A campaign's real 16:9 thumbnail when it has one, otherwise the generated plate above. Cropped from the
+ * centre (the upload hint asks for the subject/face to be centred), lazy-loaded below the fold.
+ */
+export function CampaignCover({
+  id,
+  brandName,
+  thumbnailUrl,
+  className,
+  size = "card",
+  eager = false,
+}: {
+  id: string;
+  brandName: string;
+  thumbnailUrl: string | null;
+  className?: string;
+  size?: "card" | "hero";
+  eager?: boolean;
+}) {
+  if (!thumbnailUrl) return <CoverArt seed={id} label={brandName} size={size} className={className} />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- served by our own cached route, already sized 16:9
+    <img
+      src={thumbnailUrl}
+      alt=""
+      loading={eager ? "eager" : "lazy"}
+      decoding="async"
+      className={cn("block bg-white/[0.04] object-cover object-center", className)}
+      data-testid="campaign-thumbnail"
+    />
+  );
+}

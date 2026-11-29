@@ -19,7 +19,7 @@ export function ExploreSkeleton() {
           <div className="flex gap-4 overflow-hidden">
             {[0, 1, 2, 3, 4].map((i) => (
               <div key={i} className="w-[260px] shrink-0 sm:w-[280px] lg:w-[300px]">
-                <div className="aspect-[16/10] w-full rounded-t-[22px] bg-white/[0.06]" />
+                <div className="aspect-video w-full rounded-t-[22px] bg-white/[0.06]" />
                 <div className="space-y-2.5 rounded-b-[22px] bg-white/[0.03] p-4">
                   <div className="h-4 w-28 rounded bg-white/[0.06]" />
                   <div className="h-4 w-full rounded bg-white/[0.06]" />

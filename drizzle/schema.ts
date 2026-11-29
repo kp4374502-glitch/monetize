@@ -90,6 +90,13 @@ export const campaigns = pgTable("campaigns", {
   // false = this campaign pays on views alone: no analytics proof, no 7-day wait, no Qualifying
   // Audience % — every post is priced at a fixed 100% audience (see NO_ANALYTICS_QUALIFYING_PCT).
   requireAnalyticsProof: boolean("require_analytics_proof").notNull().default(true),
+  // The campaign brief creators read before and after joining. All three are required for campaigns
+  // created from Nov 2026 on (enforced in the app, not the column, so older campaigns stay valid):
+  // description, 1-4 reference links, and a 16:9 thumbnail (a private Vercel Blob pathname, served
+  // publicly through /api/campaign-thumbnail/[id] — see lib/campaigns/thumbnail.ts).
+  description: text("description"),
+  referenceLinks: text("reference_links").array().notNull().default([]),
+  thumbnailPath: text("thumbnail_path"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   closedAt: timestamp("closed_at", { withTimezone: true }),
 });
