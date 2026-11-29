@@ -470,7 +470,7 @@ export async function getJoinableCampaign(campaignId: string) {
  * CEILING on CPM (reached once the audience % hits the Divisor), so it is the correct "up to $X per
  * 1K views" figure to advertise.
  */
-export async function listDiscoverCampaigns(userId: string) {
+export async function listDiscoverCampaigns(userId: string | null) {
   const rows = await db
     .select({
       id: campaigns.id,
@@ -492,11 +492,13 @@ export async function listDiscoverCampaigns(userId: string) {
 
   const ids = rows.map((r) => r.id);
 
-  // Which of these the viewer has already joined.
-  const joined = await db
-    .select({ campaignId: campaignCreators.campaignId })
-    .from(campaignCreators)
-    .where(and(eq(campaignCreators.userId, userId), inArray(campaignCreators.campaignId, ids)));
+  // Which of these the viewer has already joined (a signed-out visitor — null — has joined none).
+  const joined = userId
+    ? await db
+        .select({ campaignId: campaignCreators.campaignId })
+        .from(campaignCreators)
+        .where(and(eq(campaignCreators.userId, userId), inArray(campaignCreators.campaignId, ids)))
+    : [];
   const joinedIds = new Set(joined.map((j) => j.campaignId));
 
   // Creator head-count per campaign, suspended memberships excluded (they can't post).

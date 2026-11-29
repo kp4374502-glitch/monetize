@@ -69,6 +69,14 @@ describe("listDiscoverCampaigns", () => {
     expect(find(await campaignSvc.listDiscoverCampaigns("stranger"), open).joined).toBe(false);
   });
 
+  it("a signed-out visitor (null) sees the same active campaigns, none marked joined", async () => {
+    const rows = await campaignSvc.listDiscoverCampaigns(null);
+    expect(rows.map((c) => c.id)).toContain(open);
+    expect(rows.map((c) => c.id)).not.toContain(gone);
+    expect(rows.every((c) => c.joined === false)).toBe(true);
+    expect(find(rows, open).creatorCount).toBe(2);
+  });
+
   it("counts active creators and excludes suspended memberships", async () => {
     // alice + bob are active; carol is suspended and can't post, so she isn't advertised.
     expect(find(await campaignSvc.listDiscoverCampaigns("alice"), open).creatorCount).toBe(2);

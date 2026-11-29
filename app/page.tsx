@@ -44,7 +44,7 @@ function Landing() {
           is always one page away.
         </p>
         {/* Creators: sign in, or start the self-serve sign-up + onboarding (/sign-up -> /onboarding).
-            Owners/Admins use the header's "Owner / Admin Sign In". Brands still request access at the
+            Owners/Admins use the header's "Owner / Admin" link. Brands still request access at the
             access-code-gated /brand-signup via the small link underneath. */}
         <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5 sm:mt-10 sm:gap-3">
           <Link href="/sign-in" className={buttonVariants({ variant: "outline", size: "lg" })}>

@@ -31,9 +31,16 @@ export function AppHeader() {
             <HeaderMoreMenu />
           </SignedIn>
           <SignedOut>
-            {/* Creators sign in / sign up from the homepage buttons; this one is for Owners and Admins. */}
-            <Link href="/sign-in?as=admin" className={buttonVariants({ variant: "primary", size: "sm" })}>
-              Owner / Admin Sign In
+            {/* Signed-out visitors (e.g. browsing /explore from monetizex.in) sign in or sign up here — it sits
+                where the Campaigns switcher is once they're in. Owners/Admins keep their own sign-in link. */}
+            <Link
+              href="/sign-in?as=admin"
+              className={buttonVariants({ variant: "ghost", size: "sm", className: "hidden sm:inline-flex" })}
+            >
+              Owner / Admin
+            </Link>
+            <Link href="/sign-in?redirect_url=%2Fexplore" className={buttonVariants({ variant: "primary", size: "sm" })}>
+              Sign in / Sign up
             </Link>
           </SignedOut>
         </nav>
