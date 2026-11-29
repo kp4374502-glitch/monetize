@@ -3,7 +3,7 @@ import { AuthShell } from "@/components/auth-shell";
 
 /**
  * One Clerk sign-in for everyone; the app resolves each person's role after login. ?as=admin (the header's
- * "Owner / Admin Sign In") only changes the wording and hides the creator sign-up link. Sign-in is by
+ * "Owner / Admin" link) only changes the wording and hides the creator sign-up link. Sign-in is by
  * email + 6-digit code only; what Clerk shows follows the instance settings (Password turned off).
  */
 export default async function Page({ searchParams }: { searchParams: Promise<{ as?: string }> }) {

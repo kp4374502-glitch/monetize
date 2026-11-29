@@ -1,15 +1,21 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { auth } from "@clerk/nextjs/server";
 import { requireUserId } from "@/lib/auth/ensure-user";
 import { listDiscoverCampaigns } from "@/lib/campaigns/service";
 import { needsOnboarding } from "@/lib/creators/gate";
 import { ExploreBrowser } from "@/components/explore/explore-browser";
 import { ExploreSkeleton } from "@/components/explore/explore-skeleton";
 
-/** Every active campaign a creator can join — where new creators land after onboarding. */
+/**
+ * Every active campaign a creator can join — where new creators land after onboarding. Public: signed-out
+ * visitors (e.g. from monetizex.in's "Start earning") can browse it, with "Sign in / Sign up" in the header;
+ * opening or joining a campaign still needs a session (middleware sends them to /sign-in and back).
+ */
 export default async function ExplorePage() {
-  const userId = await requireUserId();
-  if (await needsOnboarding(userId)) redirect("/onboarding");
+  const { userId: sessionUserId } = await auth();
+  const userId = sessionUserId ? await requireUserId() : null;
+  if (userId && (await needsOnboarding(userId))) redirect("/onboarding");
 
   return (
     // pb-28 only from lg, where the command bar floats over the bottom of the page.
@@ -29,7 +35,7 @@ export default async function ExplorePage() {
 }
 
 /** Split out so the heading paints immediately and the listing streams in behind the skeleton. */
-async function Campaigns({ userId }: { userId: string }) {
+async function Campaigns({ userId }: { userId: string | null }) {
   const campaigns = await listDiscoverCampaigns(userId);
 
   if (campaigns.length === 0) {
