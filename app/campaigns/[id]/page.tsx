@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUserId } from "@/lib/auth/ensure-user";
 import { getCampaignForUser, getRoleForCampaign } from "@/lib/auth/roles";
-import { listAssignableUsernames, listBrands, listInviteLinks, listMods } from "@/lib/campaigns/service";
+import { getJoinableCampaign, listAssignableUsernames, listBrands, listInviteLinks, listMods } from "@/lib/campaigns/service";
+import { JoinCampaignCard } from "@/components/campaigns/join-campaign-card";
 import { CREATOR_ROSTER_LIMIT, getBrandClipFeed, getClipHistory, getCreatorClips, getCreatorRoster, getReviewQueue } from "@/lib/clips/service";
 import { CreatorRoster } from "@/components/clips/creator-roster";
 import { CreatorClips } from "@/components/clips/creator-clips";
@@ -33,7 +34,13 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
   const { id } = await params;
   const userId = await requireUserId();
   const campaign = await getCampaignForUser(userId, id);
-  if (!campaign) notFound(); // "not found" and "not yours" look identical
+  if (!campaign) {
+    // Not on this campaign: if it's open for creators, offer to join (the /explore "View campaign"
+    // button and shared campaign links land here). Otherwise "not found" and "not yours" look identical.
+    const joinable = await getJoinableCampaign(id);
+    if (!joinable) notFound();
+    return <JoinCampaignCard campaign={joinable} />;
+  }
   const role = (await getRoleForCampaign(userId, id))!;
 
   const canInvite = role === "owner" || role === "admin" || role === "mod";

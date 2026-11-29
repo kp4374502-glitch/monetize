@@ -433,6 +433,31 @@ export async function joinActiveCampaign(userId: string, campaignId: string) {
   return campaign;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * What a signed-in visitor who is NOT on a campaign sees when they open its link (from /explore's
+ * "View campaign", or a link shared on Discord): the join screen. Returns the same public fields
+ * /explore already shows on its card — never clips, creators or financials — and only for an ACTIVE
+ * campaign, the same rule joinActiveCampaign enforces. Paused, archived or unknown → null, so the page
+ * keeps its plain 404 and still doesn't reveal campaigns that aren't open.
+ */
+export async function getJoinableCampaign(campaignId: string) {
+  if (!UUID.test(campaignId)) return null;
+  const [row] = await db
+    .select({
+      id: campaigns.id,
+      name: campaigns.name,
+      brandName: campaigns.brandName,
+      eligiblePlatforms: campaigns.eligiblePlatforms,
+      baseRate: campaigns.baseRate,
+    })
+    .from(campaigns)
+    .where(and(eq(campaigns.id, campaignId), eq(campaigns.status, "active")))
+    .limit(1);
+  return row ? { ...row, rate: Number(row.baseRate) } : null;
+}
+
 /**
  * The richer listing behind /explore (the Discover experience). Deliberately separate from
  * listActiveCampaigns, which other callers and tests rely on keeping its narrow shape.

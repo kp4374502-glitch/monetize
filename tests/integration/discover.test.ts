@@ -100,3 +100,37 @@ describe("listDiscoverCampaigns", () => {
     ]);
   });
 });
+
+/**
+ * getJoinableCampaign backs the join screen on /campaigns/[id] for someone not on the campaign — the
+ * landing spot for /explore's "View campaign" and campaign links shared on Discord (previously a 404).
+ */
+describe("getJoinableCampaign", () => {
+  it("an active campaign: only the public /explore fields, nothing financial", async () => {
+    const c = await campaignSvc.getJoinableCampaign(open);
+    expect(c).toMatchObject({ id: open, name: "Open run", rate: 1.5, eligiblePlatforms: ["tiktok", "instagram"] });
+    expect(Object.keys(c!).sort()).toEqual(["baseRate", "brandName", "eligiblePlatforms", "id", "name", "rate"]);
+  });
+
+  it("archived, paused or closed campaigns stay a plain 404", async () => {
+    expect(await campaignSvc.getJoinableCampaign(gone)).toBeNull();
+    for (const status of ["paused", "closed"] as const) {
+      const id = (await campaignSvc.createCampaign("owner", { ...validCampaign, name: `Not open ${status}` })).id;
+      await db.update(campaigns).set({ status }).where(eq(campaigns.id, id));
+      expect(await campaignSvc.getJoinableCampaign(id)).toBeNull();
+    }
+  });
+
+  it("an unknown id or a malformed one is null, never a database error", async () => {
+    expect(await campaignSvc.getJoinableCampaign("00000000-0000-4000-8000-000000000000")).toBeNull();
+    expect(await campaignSvc.getJoinableCampaign("not-a-uuid")).toBeNull();
+  });
+
+  it("joining from that screen makes the visitor a creator, so the link opens the campaign next time", async () => {
+    const { getRoleForCampaign } = await import("@/lib/auth/roles");
+    await db.insert(users).values({ id: "dave", username: "dave" });
+    expect(await getRoleForCampaign("dave", fresh)).toBeNull();
+    await campaignSvc.joinActiveCampaign("dave", fresh);
+    expect(await getRoleForCampaign("dave", fresh)).toBe("creator");
+  });
+});
