@@ -26,3 +26,6 @@ scripts/pre-remap-users-snapshot.json
 
 # Windows folder metadata
 desktop.ini
+
+# Claude Code's local per-machine config (launch settings, locks, possibly settings.local.json)
+.claude/
