@@ -85,6 +85,23 @@ describe("Explore command bar", () => {
   });
 });
 
+describe("form boxes fit a 360px phone", () => {
+  // A fixed 224px+ minimum width next to a thumbnail overflowed 360px screens (review queue, inline
+  // reject, edit reason, the creator's link and proof boxes). Those minimums now apply from sm only.
+  const FILES = [
+    "components/clips/review-queue.tsx",
+    "components/clips/clip-parts.tsx",
+    "components/clips/creator-clips.tsx",
+  ];
+  it("no bare min-w-56/64/72 (only sm: and up)", async () => {
+    const { readFileSync } = await import("node:fs");
+    for (const f of FILES) {
+      const src = readFileSync(f, "utf8");
+      expect(src, `${f} has a phone-width minimum`).not.toMatch(/(?<![:\w-])min-w-(56|64|72)\b/);
+    }
+  });
+});
+
 describe('"Open post" link', () => {
   it("has a 32px tap height without changing the row it sits in", () => {
     const clip = {

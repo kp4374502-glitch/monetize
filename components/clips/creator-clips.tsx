@@ -38,7 +38,8 @@ export function CreatorClips({
           }
         />
         <ActionForm action={submitClipAction.bind(null, campaignId)} className="flex flex-wrap items-start gap-2">
-          <Input name="url" placeholder="Paste a TikTok, Instagram, YouTube or X link" required className="min-w-72 flex-1" />
+          {/* Full row and shrinkable on phones (a fixed 288px minimum overflowed a 360px screen); from sm as before. */}
+          <Input name="url" placeholder="Paste a TikTok, Instagram, YouTube or X link" required className="min-w-0 flex-1 basis-full sm:min-w-72 sm:basis-0" />
           <Button type="submit">Submit</Button>
         </ActionForm>
       </Card>
@@ -158,12 +159,15 @@ export function CreatorClips({
 
                     <div className="flex flex-wrap items-start gap-2 pt-1">
                       {requireAnalyticsProof && c.paidStatus === "unpaid" && !gate.locked && (
-                        <ActionForm action={attachProofAction.bind(null, campaignId, c.id)} className="flex min-w-64 flex-1 flex-wrap items-center gap-2">
+                        <ActionForm
+                          action={attachProofAction.bind(null, campaignId, c.id)}
+                          className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2 sm:min-w-64 sm:basis-0"
+                        >
                           <Input
                             name="proofUrl"
                             placeholder={hasAnalyticsProof(c) ? "Replace analytics proof link" : "Analytics proof link (YouTube unlisted / Drive)"}
                             required
-                            className="min-w-56 flex-1"
+                            className="min-w-0 flex-1 basis-full sm:min-w-56 sm:basis-0"
                           />
                           <Button type="submit" variant="outline" size="sm">{hasAnalyticsProof(c) ? "Replace proof" : "Submit proof"}</Button>
                         </ActionForm>
