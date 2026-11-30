@@ -162,7 +162,7 @@ export async function submitClip(
   const meta = await fetchClipMetadata(parsed.url, parsed.platform, fetchOpts);
   const views = meta.ok ? meta.data.views : 0;
 
-  // Submission window (1 hour), measured from the post's own publish time. Unknown time = accepted
+  // Submission window (7 days), measured from the post's own publish time. Unknown time = accepted
   // (shown to reviewers as "post time unknown"), never guessed -- see isSubmittedTooLate.
   if (fetchOpts?.enforceSubmissionWindow !== false && isSubmittedTooLate(meta.ok ? meta.data.postedAt : null, new Date())) {
     throw new Error(

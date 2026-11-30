@@ -14,31 +14,40 @@ import {
   startOfUtcDay,
   SUBMISSION_WINDOW_LABEL,
   SUBMISSION_WINDOW_MINUTES,
+  windowLabel,
   wouldExceedBudget,
 } from "@/lib/clips/rules";
 import { isValidProofUrl, parseClipUrl } from "@/lib/clips/url";
 
 const campaign = { baseRate: 1, divisor: 50, maxPayPerPost: 500, viewMinimum: 1000 };
 
-describe("1-hour submission window", () => {
+describe("7-day submission window", () => {
   const posted = new Date("2026-11-24T17:00:00Z");
   const at = (min: number, sec = 0) => new Date(posted.getTime() + min * 60_000 + sec * 1000);
-  it("is on time up to and including exactly 60:00 after posting", () => {
+  const DAY = 24 * 60;
+  it("is on time up to and including exactly 7 days after posting", () => {
     expect(isSubmittedTooLate(posted, at(0))).toBe(false);
-    expect(isSubmittedTooLate(posted, at(59, 59))).toBe(false);
-    expect(isSubmittedTooLate(posted, at(30, 1))).toBe(false); // late under the old 30-minute rule, fine now
-    expect(isSubmittedTooLate(posted, at(60))).toBe(false);
+    expect(isSubmittedTooLate(posted, at(61))).toBe(false); // late under the old 1-hour rule, fine now
+    expect(isSubmittedTooLate(posted, at(3 * DAY))).toBe(false);
+    expect(isSubmittedTooLate(posted, at(7 * DAY - 1, 59))).toBe(false);
+    expect(isSubmittedTooLate(posted, at(7 * DAY))).toBe(false);
   });
-  it("is late from 60:01 on", () => {
-    expect(isSubmittedTooLate(posted, at(60, 1))).toBe(true);
-    expect(isSubmittedTooLate(posted, at(60 * 24 * 11))).toBe(true);
+  it("is late from 7 days and 1 second on", () => {
+    expect(isSubmittedTooLate(posted, at(7 * DAY, 1))).toBe(true);
+    expect(isSubmittedTooLate(posted, at(11 * DAY))).toBe(true);
   });
   it("never treats an unknown post time as late", () => {
-    expect(isSubmittedTooLate(null, at(9999))).toBe(false);
+    expect(isSubmittedTooLate(null, at(99 * DAY))).toBe(false);
   });
-  it("uses a 1-hour window, worded as \"1 hour\"", () => {
-    expect(SUBMISSION_WINDOW_MINUTES).toBe(60);
-    expect(SUBMISSION_WINDOW_LABEL).toBe("1 hour");
+  it('uses a 7-day window, worded as "7 days"', () => {
+    expect(SUBMISSION_WINDOW_MINUTES).toBe(7 * DAY);
+    expect(SUBMISSION_WINDOW_LABEL).toBe("7 days");
+  });
+  it("words other windows naturally", () => {
+    expect(windowLabel(60)).toBe("1 hour");
+    expect(windowLabel(120)).toBe("2 hours");
+    expect(windowLabel(1440)).toBe("1 day");
+    expect(windowLabel(45)).toBe("45 minutes");
   });
 });
 

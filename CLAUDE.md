@@ -54,7 +54,7 @@ Payout   = min(Earnings, Max Pay Per Post)
 worked example are in docs/PRODUCT_SPEC.md → "Payout formula".
 
 ## Submission window
-A post link must be submitted within **1 hour** of the post going live on its platform
+A post link must be submitted within **7 days** of the post going live on its platform
 (`clips.posted_at` from ScrapeCreators, never the submission time) — later submissions are refused and
 nothing is saved. If ScrapeCreators can't return the post time, the clip is accepted and shown to
 reviewers as "post time unknown" for a manual check. See `isSubmittedTooLate` in lib/clips/rules.ts.
