@@ -53,6 +53,15 @@ Payout   = min(Earnings, Max Pay Per Post)
 `campaigns` row — never hardcode them. (`mod_mark_paid_threshold` is retired and unused.) Full detail and a
 worked example are in docs/PRODUCT_SPEC.md → "Payout formula".
 
+**Pay types (`campaigns.payout_type`, Nov 2026):** `cpm` (the formula above), `base_pay` (a fixed
+`base_pay_amount` per approved post; views tracked but never change earnings) or `base_pay_cpm` (both on the
+same post, e.g. Wayinvideo GTA6: $30 + $2 CPM). Base pay is its own line on the clip (`clips.base_pay_*`): the
+creator attaches an early screen recording (no 7-day wait, no view minimum), and after Post Approve a
+Mod/CPE/Admin/Owner enters the tier-1 (US/UK/CA/AU) % — at or above `base_pay_min_tier1_pct` the amount is
+snapshotted onto the post, below it base pay is refused (CPM can still be earned). Max Pay Per Post caps the CPM
+line only. Base pay and CPM are marked paid separately (Owner/Admin), both count against Total Budget. A post's
+total = approved base pay + approved CPM payout. See lib/clips/base-pay.ts and lib/clips/rules.ts.
+
 ## Submission window
 A post link must be submitted within **7 days** of the post going live on its platform
 (`clips.posted_at` from ScrapeCreators, never the submission time) — later submissions are refused and

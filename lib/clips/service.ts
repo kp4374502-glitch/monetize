@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, like, sql, gte, lte, count, ne, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, or, sql, gte, lte, count, ne, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "../db/client";
@@ -28,6 +28,11 @@ import {
 const OWN_DUPLICATE_MESSAGE = "You've already submitted this link to this campaign.";
 // Deliberately never says WHICH creator: creators must not see each other's activity.
 const OTHER_DUPLICATE_MESSAGE = "This link has already been submitted to this campaign by another creator and can't be added again.";
+const BASE_PAY_ONLY_MESSAGE =
+  "This campaign pays base pay only — use Analytics Approve (Base pay) with the creator's base pay recording.";
+// Base pay money, summed in SQL next to the CPM payout everywhere totals are shown (see lib/clips/base-pay.ts).
+const BASE_PAID_SUM = sql<string>`coalesce(sum(${clips.basePayAmount}) filter (where ${clips.basePayPaidStatus} = 'paid'), 0)`;
+const BASE_OWED_SUM = sql<string>`coalesce(sum(${clips.basePayAmount}) filter (where ${clips.basePayStatus} = 'approved' and ${clips.basePayPaidStatus} = 'unpaid' and ${clips.deletedAt} is null), 0)`;
 const NO_ANALYTICS_MESSAGE =
   "This campaign doesn't use analytics proof — posts are paid on views alone, so there is nothing to submit or enter.";
 
@@ -190,7 +195,8 @@ export async function submitClip(
         // Task 5 Part 3: every new clip starts gated, regardless of how old the post already is —
         // only attachVideoProof (once the 7-day gate actually clears) moves it into "pending".
         // A campaign that doesn't collect analytics has no gate: straight into the review queue.
-        status: campaign.requireAnalyticsProof ? "awaiting_analytics" : "pending",
+        // A base-pay-only campaign has no CPM analytics either: its only proof is the base pay recording.
+        status: campaign.requireAnalyticsProof && campaign.payoutType !== "base_pay" ? "awaiting_analytics" : "pending",
         postedAt: meta.ok ? meta.data.postedAt : null,
         // All-null for a proof-gated campaign (nothing earns until proof + %), so identical to the column
         // defaults there; a no-analytics campaign is priced from views alone, immediately.
@@ -262,6 +268,7 @@ export async function attachVideoProof(
 
   const campaign = await loadCampaign(campaignId);
   if (!campaign.requireAnalyticsProof) throw new Error(NO_ANALYTICS_MESSAGE);
+  if (campaign.payoutType === "base_pay") throw new Error(BASE_PAY_ONLY_MESSAGE);
 
   const wasAwaitingAnalytics = clip.status === "awaiting_analytics";
   if (wasAwaitingAnalytics) {
@@ -514,6 +521,7 @@ export async function reviewClip(actorId: string, campaignId: string, clipId: st
 
   const campaign = await loadCampaign(campaignId);
   if (decision.action === "approve") {
+    if (campaign.payoutType === "base_pay") throw new Error(BASE_PAY_ONLY_MESSAGE);
     if (campaign.requireAnalyticsProof && !hasAnalyticsProof(clip)) {
       throw new Error("Analytics proof is missing — attach it before Analytics Approving.");
     }
@@ -620,6 +628,7 @@ export async function setQualifyingAudiencePct(actorId: string, campaignId: stri
   const campaign = await loadCampaign(campaignId);
   // No analytics on this campaign = no per-post audience %: the fixed rate is applied automatically.
   if (!campaign.requireAnalyticsProof) throw new Error(NO_ANALYTICS_MESSAGE);
+  if (campaign.payoutType === "base_pay") throw new Error(BASE_PAY_ONLY_MESSAGE);
   // CLAUDE.md verification flow: proof must exist before a % can be entered.
   if (!hasAnalyticsProof(clip)) throw new Error("Analytics proof is missing — the creator must attach it before a Qualifying Audience % can be entered.");
   if (!roleCanOverride(role, actorId, clip.qualifyingPctSetBy)) {
@@ -943,7 +952,14 @@ export async function getReviewQueue(actorId: string, campaignId: string) {
       .where(
         status === "pending"
           ? and(eq(clips.campaignId, campaignId), inArray(clips.status, ["pending", "awaiting_analytics"]), isNull(clips.deletedAt))
-          : and(eq(clips.campaignId, campaignId), eq(clips.status, "approved"), eq(clips.paidStatus, "unpaid"), isNull(clips.deletedAt)),
+          : and(
+              eq(clips.campaignId, campaignId),
+              isNull(clips.deletedAt),
+              or(
+                and(eq(clips.status, "approved"), eq(clips.paidStatus, "unpaid")),
+                and(eq(clips.basePayStatus, "approved"), eq(clips.basePayPaidStatus, "unpaid")),
+              ),
+            ),
       )
       .orderBy(asc(clips.submittedAt));
   const pending = await rows("pending");
@@ -968,8 +984,8 @@ export async function getClipHistory(actorId: string, campaignId: string) {
     .from(clips)
     .innerJoin(users, eq(users.id, clips.creatorUserId))
     .leftJoin(payer, eq(payer.id, clips.paidBy))
-    .where(and(eq(clips.campaignId, campaignId), eq(clips.paidStatus, "paid"), isNull(clips.deletedAt)))
-    .orderBy(desc(clips.paidAt))
+    .where(and(eq(clips.campaignId, campaignId), or(eq(clips.paidStatus, "paid"), eq(clips.basePayPaidStatus, "paid")), isNull(clips.deletedAt)))
+    .orderBy(desc(sql`greatest(${clips.paidAt}, ${clips.basePayPaidAt})`))
     .limit(HISTORY_LIMIT);
 
   const rejectedRows = await db
@@ -1003,6 +1019,8 @@ export async function getClipHistory(actorId: string, campaignId: string) {
       // soft-deleted still counts (it was paid). Owed and views only cover posts that still exist.
       paid: sql<string>`coalesce(sum(${clips.payout}) filter (where ${clips.paidStatus} = 'paid'), 0)`,
       owed: sql<string>`coalesce(sum(${clips.payout}) filter (where ${clips.status} = 'approved' and ${clips.paidStatus} = 'unpaid' and ${clips.deletedAt} is null), 0)`,
+      basePaid: BASE_PAID_SUM,
+      baseOwed: BASE_OWED_SUM,
       // Every post on the campaign, any status; manual override wins (same as effectiveViews and the Dashboard's Total Views).
       views: sql<string>`coalesce(sum(coalesce(${clips.manualViews}, ${clips.views})) filter (where ${clips.deletedAt} is null), 0)`,
     })
@@ -1016,7 +1034,14 @@ export async function getClipHistory(actorId: string, campaignId: string) {
       rejectedRows.map((r) => ({ ...r, rejectedBy: rejecters.get(r.clip.id) ?? null })),
       nums,
     ),
-    totals: { paid: Number(totals.paid).toFixed(2), owed: Number(totals.owed).toFixed(2), views: Number(totals.views) },
+    // Paid/owed include base pay (both lines are real money); basePay* break it out for display.
+    totals: {
+      paid: (Number(totals.paid) + Number(totals.basePaid)).toFixed(2),
+      owed: (Number(totals.owed) + Number(totals.baseOwed)).toFixed(2),
+      basePaid: Number(totals.basePaid).toFixed(2),
+      baseOwed: Number(totals.baseOwed).toFixed(2),
+      views: Number(totals.views),
+    },
   };
 }
 
@@ -1070,7 +1095,7 @@ function clipHistoryStatusCondition(status: ClipHistoryStatusFilter | undefined,
         ? and(eq(clips.status, "approved"), ne(clips.paidStatus, "paid"), isNotNull(clips.qualifyingAudiencePct))
         : and(eq(clips.status, "approved"), ne(clips.paidStatus, "paid"));
     case "paid":
-      return eq(clips.paidStatus, "paid");
+      return or(eq(clips.paidStatus, "paid"), eq(clips.basePayPaidStatus, "paid"));
     case "rejected":
       return eq(clips.status, "rejected");
     default:
@@ -1107,8 +1132,8 @@ async function filteredClipHistory(scope: SQL, filters: ClipHistoryFilters, camp
       approvedViews: sql<string>`coalesce(sum(coalesce(${clips.manualViews}, ${clips.views})) filter (where ${clips.status} = 'approved'), 0)`,
       // Same definitions as getClipHistory's campaign-wide totals, but over this scope (date range
       // and, when set, one creator): paid = payouts marked paid; owed = Analytics Approved, unpaid.
-      paidAmount: sql<string>`coalesce(sum(${clips.payout}) filter (where ${clips.paidStatus} = 'paid'), 0)`,
-      owedAmount: sql<string>`coalesce(sum(${clips.payout}) filter (where ${clips.status} = 'approved' and ${clips.paidStatus} = 'unpaid'), 0)`,
+      paidAmount: sql<string>`coalesce(sum(${clips.payout}) filter (where ${clips.paidStatus} = 'paid'), 0) + ${BASE_PAID_SUM}`,
+      owedAmount: sql<string>`coalesce(sum(${clips.payout}) filter (where ${clips.status} = 'approved' and ${clips.paidStatus} = 'unpaid'), 0) + ${BASE_OWED_SUM}`,
     })
     .from(clips)
     .where(dateScope);
@@ -1178,7 +1203,7 @@ export async function getBrandClipFeed(actorId: string, campaignId: string) {
       totalClips: count(),
       totalViews: sql<string>`coalesce(sum(coalesce(${clips.manualViews}, ${clips.views})), 0)`,
       approvedViews: sql<string>`coalesce(sum(coalesce(${clips.manualViews}, ${clips.views})) filter (where ${clips.status} = 'approved'), 0)`,
-      paidSoFar: sql<string>`coalesce(sum(${clips.payout}) filter (where ${clips.paidStatus} = 'paid'), 0)`,
+      paidSoFar: sql<string>`coalesce(sum(${clips.payout}) filter (where ${clips.paidStatus} = 'paid'), 0) + ${BASE_PAID_SUM}`,
     })
     .from(clips)
     .where(and(eq(clips.campaignId, campaignId), isNull(clips.deletedAt)));
@@ -1214,8 +1239,8 @@ export async function getCreatorRoster(actorId: string, campaignId: string) {
       joinedAt: campaignCreators.joinedAt,
       clips: sql<number>`count(${clips.id})::int`,
       views: sql<string>`coalesce(sum(coalesce(${clips.manualViews}, ${clips.views})), 0)`,
-      earned: sql<string>`coalesce(sum(${clips.payout}) filter (where ${clips.status} = 'approved'), 0)`,
-      owed: sql<string>`coalesce(sum(${clips.payout}) filter (where ${clips.status} = 'approved' and ${clips.paidStatus} = 'unpaid'), 0)`,
+      earned: sql<string>`coalesce(sum(${clips.payout}) filter (where ${clips.status} = 'approved'), 0) + coalesce(sum(${clips.basePayAmount}) filter (where ${clips.basePayStatus} = 'approved'), 0)`,
+      owed: sql<string>`coalesce(sum(${clips.payout}) filter (where ${clips.status} = 'approved' and ${clips.paidStatus} = 'unpaid'), 0) + ${BASE_OWED_SUM}`,
     })
     .from(campaignCreators)
     .innerJoin(users, eq(users.id, campaignCreators.userId))
@@ -1225,7 +1250,10 @@ export async function getCreatorRoster(actorId: string, campaignId: string) {
     )
     .where(eq(campaignCreators.campaignId, campaignId))
     .groupBy(campaignCreators.id, users.username)
-    .orderBy(sql`coalesce(sum(${clips.payout}) filter (where ${clips.status} = 'approved'), 0) desc`, asc(users.username))
+    .orderBy(
+      sql`coalesce(sum(${clips.payout}) filter (where ${clips.status} = 'approved'), 0) + coalesce(sum(${clips.basePayAmount}) filter (where ${clips.basePayStatus} = 'approved'), 0) desc`,
+      asc(users.username),
+    )
     .limit(ROSTER_LIMIT);
 
   return rows.map((r) => ({
@@ -1286,9 +1314,11 @@ export async function getPayoutsOverview(actorId: string) {
     .where(
       and(
         inArray(clips.campaignId, ids),
-        eq(clips.status, "approved"),
-        eq(clips.paidStatus, "unpaid"),
         isNull(clips.deletedAt),
+        or(
+          and(eq(clips.status, "approved"), eq(clips.paidStatus, "unpaid")),
+          and(eq(clips.basePayStatus, "approved"), eq(clips.basePayPaidStatus, "unpaid")),
+        ),
       ),
     )
     .orderBy(asc(clips.submittedAt));
@@ -1296,19 +1326,22 @@ export async function getPayoutsOverview(actorId: string) {
   // Paid total, summed in SQL so it stays exact over numeric columns. Includes paid posts that were
   // later soft-deleted: that money went out (it's in budget_spent), so "Paid all time" must show it.
   const [paidAgg] = await db
-    .select({ total: sql<string>`coalesce(sum(${clips.payout}), 0)` })
+    .select({ total: sql<string>`coalesce(sum(${clips.payout}) filter (where ${clips.paidStatus} = 'paid'), 0) + ${BASE_PAID_SUM}` })
     .from(clips)
-    .where(and(inArray(clips.campaignId, ids), eq(clips.paidStatus, "paid")));
+    .where(and(inArray(clips.campaignId, ids), or(eq(clips.paidStatus, "paid"), eq(clips.basePayPaidStatus, "paid"))));
 
   const rows: PayoutRow[] = owedRows.map(({ clip, creatorUsername }) => ({
     clip,
     creatorUsername,
+    // What's owed on this post right now, per line (a line already paid or not approved counts 0).
+    cpmOwed: clip.status === "approved" && clip.paidStatus === "unpaid" ? Number(clip.payout ?? 0) : 0,
+    basePayOwed: clip.basePayStatus === "approved" && clip.basePayPaidStatus === "unpaid" ? Number(clip.basePayAmount ?? 0) : 0,
     campaignId: clip.campaignId,
     campaignName: nameById.get(clip.campaignId)?.name ?? "",
     brandName: nameById.get(clip.campaignId)?.brandName ?? "",
   }));
 
-  const owed = rows.reduce((n, r) => n + Number(r.clip.payout ?? 0), 0);
+  const owed = rows.reduce((n, r) => n + r.cpmOwed + r.basePayOwed, 0);
 
   return {
     campaigns: allowed,
@@ -1322,6 +1355,8 @@ export async function getPayoutsOverview(actorId: string) {
 export type PayoutRow = {
   clip: typeof clips.$inferSelect;
   creatorUsername: string;
+  cpmOwed: number;
+  basePayOwed: number;
   campaignId: string;
   campaignName: string;
   brandName: string;

@@ -1,0 +1,64 @@
+"use client";
+
+import * as React from "react";
+import { PAYOUT_TYPE_LABELS, type PayoutType } from "@/lib/clips/rules";
+import { Field, Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+
+const HINTS: Record<PayoutType, string> = {
+  cpm: "Posts earn on views: CPM × views, after Post Approve and Analytics Approve.",
+  base_pay: "Each approved post earns a fixed amount. Views are still tracked but don't change earnings.",
+  base_pay_cpm:
+    "Each post can earn both: fixed base pay (approved on an early screen recording) plus CPM on its views (approved on the 7-day recording).",
+};
+
+/**
+ * Pay type + base pay amount + tier-1 minimum. The base pay fields show only when the type includes base
+ * pay. `allowBaseOnly` is false on a live campaign: "Base pay only" is a create-time choice.
+ */
+export function PayTypeFields({
+  defaultType = "cpm",
+  defaultAmount,
+  defaultMinPct = 30,
+  allowBaseOnly = true,
+}: {
+  defaultType?: PayoutType;
+  defaultAmount?: number | null;
+  defaultMinPct?: number | null;
+  allowBaseOnly?: boolean;
+}) {
+  const [type, setType] = React.useState<PayoutType>(defaultType);
+  const types = (Object.keys(PAYOUT_TYPE_LABELS) as PayoutType[]).filter((t) => allowBaseOnly || t !== "base_pay" || defaultType === "base_pay");
+  const basePay = type !== "cpm";
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Field label="Pay type" hint={HINTS[type]} className="sm:col-span-2">
+        <Select name="payoutType" value={type} onChange={(e) => setType(e.currentTarget.value as PayoutType)} data-testid="payout-type">
+          {types.map((t) => (
+            <option key={t} value={t}>
+              {PAYOUT_TYPE_LABELS[t]}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {basePay && (
+        <>
+          <Field label="Base pay per approved post ($)">
+            <Input
+              name="basePayAmount"
+              type="number"
+              step="0.01"
+              min="0.01"
+              required
+              defaultValue={defaultAmount ?? undefined}
+              data-testid="base-pay-amount-input"
+            />
+          </Field>
+          <Field label="Tier-1 audience needed (%)" hint="US, UK, Canada and Australia combined. No view minimum.">
+            <Input name="basePayMinTier1Pct" type="number" step="0.01" min="0" max="100" required defaultValue={defaultMinPct ?? 30} />
+          </Field>
+        </>
+      )}
+    </div>
+  );
+}

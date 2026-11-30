@@ -56,7 +56,10 @@ export function ClipHistory({
                     Marked paid by {paidByUsername ?? "unknown"} · {when(c.paidAt)}
                   </p>
                 </div>
-                <span className="text-xl font-medium tracking-[-0.03em] text-gold-light" data-testid="paid-amount">{money(c.payout)}</span>
+                <span className="text-xl font-medium tracking-[-0.03em] text-gold-light" data-testid="paid-amount">
+                  {/* Paid money on this post: base pay (if paid) + CPM (if paid). */}
+                  {money((c.basePayPaidStatus === "paid" ? Number(c.basePayAmount ?? 0) : 0) + (c.paidStatus === "paid" ? Number(c.payout ?? 0) : 0))}
+                </span>
                 {canDelete && <DeleteClipButton campaignId={campaignId} clipId={c.id} />}
               </Card>
             </li>

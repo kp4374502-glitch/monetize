@@ -42,7 +42,15 @@ export const reviewActionEnum = pgEnum("review_action", [
   "clip_approve",
   "unlock_analytics_early",
   "edit_rejection_reason",
+  "base_pay_approve",
+  "base_pay_reject",
 ]);
+
+// How a campaign pays (Nov 2026): CPM only (the original model), a fixed base pay per approved post,
+// or both on the same post — base pay approved on its own early proof, CPM on the 7-day proof.
+export const payoutTypeEnum = pgEnum("payout_type", ["cpm", "base_pay", "base_pay_cpm"]);
+// A post's base-pay review outcome; null = not reviewed yet.
+export const basePayStatusEnum = pgEnum("base_pay_status", ["approved", "rejected"]);
 
 export const notificationTypeEnum = pgEnum("notification_type", [
   "clip_approved",
@@ -97,6 +105,12 @@ export const campaigns = pgTable("campaigns", {
   description: text("description"),
   referenceLinks: text("reference_links").array().notNull().default([]),
   thumbnailPath: text("thumbnail_path"),
+  // Pay type (see payoutTypeEnum). base_pay_amount = the fixed $ per approved post; a post qualifies for
+  // it when its tier-1 (US/UK/CA/AU) audience is at least base_pay_min_tier1_pct. No view minimum.
+  // Both null on a CPM-only campaign.
+  payoutType: payoutTypeEnum("payout_type").notNull().default("cpm"),
+  basePayAmount: numeric("base_pay_amount", { precision: 10, scale: 2 }),
+  basePayMinTier1Pct: numeric("base_pay_min_tier1_pct", { precision: 5, scale: 2 }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   closedAt: timestamp("closed_at", { withTimezone: true }),
 });
@@ -296,6 +310,21 @@ export const clips = pgTable(
     clipApproved: boolean("clip_approved").notNull().default(false),
     clipApprovedAt: timestamp("clip_approved_at", { withTimezone: true }),
     clipApprovedBy: text("clip_approved_by").references(() => users.id),
+    // Base pay (campaigns.payout_type base_pay / base_pay_cpm) — a second, independent earning line on
+    // the same post, with its own early proof, review, amount and paid state. The CPM columns above are
+    // untouched by it. base_pay_amount is the campaign's amount SNAPSHOTTED at approval, so a later change
+    // to the campaign's base pay never re-prices an approved post.
+    basePayProofUrl: text("base_pay_proof_url"),
+    basePayProofSubmittedAt: timestamp("base_pay_proof_submitted_at", { withTimezone: true }),
+    basePayTier1Pct: numeric("base_pay_tier1_pct", { precision: 5, scale: 2 }),
+    basePayStatus: basePayStatusEnum("base_pay_status"),
+    basePayAmount: numeric("base_pay_amount", { precision: 12, scale: 2 }),
+    basePayRejectionReason: text("base_pay_rejection_reason"),
+    basePayReviewedBy: text("base_pay_reviewed_by").references(() => users.id),
+    basePayReviewedAt: timestamp("base_pay_reviewed_at", { withTimezone: true }),
+    basePayPaidStatus: paidStatusEnum("base_pay_paid_status").notNull().default("unpaid"),
+    basePayPaidBy: text("base_pay_paid_by").references(() => users.id),
+    basePayPaidAt: timestamp("base_pay_paid_at", { withTimezone: true }),
   },
   (t) => ({
     // Partial (not table-level unique): a deleted clip's URL frees up for resubmission — EXCEPT a
@@ -303,7 +332,7 @@ export const clips = pgTable(
     // paid-then-deleted clip can never be resubmitted and re-earned. See lib/clips/service.ts deleteClip.
     noDuplicateUrlPerCampaign: uniqueIndex("clips_campaign_url_unique")
       .on(t.campaignId, t.url)
-      .where(sql`${t.deletedAt} is null or ${t.paidStatus} = 'paid'`),
+      .where(sql`${t.deletedAt} is null or ${t.paidStatus} = 'paid' or ${t.basePayPaidStatus} = 'paid'`),
     reviewQueueIdx: index("clips_campaign_status_idx").on(t.campaignId, t.status),
     dailyLimitIdx: index("clips_campaign_creator_submitted_idx").on(
       t.campaignId,

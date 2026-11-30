@@ -12,10 +12,11 @@ import { ReviewQueue } from "@/components/clips/review-queue";
 import { ClipHistory } from "@/components/clips/clip-history";
 import { BrandFeed } from "@/components/clips/brand-feed";
 import { money } from "@/components/clips/clip-parts";
-import { effectiveViews } from "@/lib/clips/rules";
+import { effectiveViews, hasBasePay, postEarnings } from "@/lib/clips/rules";
+import { PayTypeFields } from "@/components/campaigns/pay-type-fields";
 import { getCampaignChannels } from "@/lib/channels/service";
 import { ChannelsPanel } from "@/components/channels/channels-panel";
-import { generateInviteLinkAction, revokeInviteLinkAction, setLifecycleAction, updateCampaignBriefAction } from "../actions";
+import { generateInviteLinkAction, revokeInviteLinkAction, setLifecycleAction, updateCampaignBriefAction, updatePayTypeAction } from "../actions";
 import { addBrandViewerAction, addModAction, removeBrandViewerAction, removeModAction, setPlatformsAction, updateDetailsAction, updatePayoutSettingsAction } from "../team-actions";
 import { ArchiveCampaignButton } from "@/components/campaigns/archive-campaign-button";
 import { PlatformForm } from "@/components/campaigns/platform-form";
@@ -71,7 +72,11 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
 
   // Creator stat cards come from their own clip list (no extra query).
   const myViews = myClips.reduce((n, c) => n + effectiveViews(c), 0);
-  const myEarned = myClips.filter((c) => c.status === "approved").reduce((n, c) => n + Number(c.payout ?? 0), 0);
+  // Base pay + CPM, each counted once approved (postEarnings).
+  const myEarned = myClips.reduce((n, c) => n + postEarnings(c).total, 0);
+  const basePay = hasBasePay(campaign.payoutType)
+    ? { amount: Number(campaign.basePayAmount ?? 0), minTier1Pct: Number(campaign.basePayMinTier1Pct ?? 0) }
+    : null;
 
   return (
     <main className={"mx-auto space-y-8 px-4 py-8 sm:px-6 " + (panelChannels ? "max-w-6xl" : "max-w-4xl")}>
@@ -175,7 +180,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
       )}
 
       <div className={panelChannels ? "min-w-0 space-y-8 lg:col-start-1" : "contents"}>
-      {role === "creator" && <CreatorClips campaignId={id} clips={myClips} viewMinimum={campaign.viewMinimum} campaignStatus={campaign.status} requireAnalyticsProof={campaign.requireAnalyticsProof} />}
+      {role === "creator" && <CreatorClips campaignId={id} clips={myClips} viewMinimum={campaign.viewMinimum} campaignStatus={campaign.status} requireAnalyticsProof={campaign.requireAnalyticsProof} payoutType={campaign.payoutType} basePay={basePay} />}
       {brandFeed && <BrandFeed rows={brandFeed.rows} stats={brandFeed.stats} requireAnalyticsProof={campaign.requireAnalyticsProof} />}
       {roster && <CreatorRoster roster={roster} limit={CREATOR_ROSTER_LIMIT} campaignId={id} canViewDetails={isAdmin} />}
       {queue && (
@@ -199,7 +204,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
               </p>
             )}
           </div>
-          <ReviewQueue campaignId={id} pending={queue.pending} awaitingPayment={queue.awaitingPayment} canDelete={isAdmin} canClipApprove={isAdmin} canMarkPaid={isAdmin} requireAnalyticsProof={campaign.requireAnalyticsProof} />
+          <ReviewQueue campaignId={id} pending={queue.pending} awaitingPayment={queue.awaitingPayment} canDelete={isAdmin} canClipApprove={isAdmin} canMarkPaid={isAdmin} requireAnalyticsProof={campaign.requireAnalyticsProof} payoutType={campaign.payoutType} basePay={basePay} />
         </>
       )}
       {history && <ClipHistory history={history} campaignId={id} canDelete={isAdmin} canReverseRejection={isAdmin} canEditReason requireAnalyticsProof={campaign.requireAnalyticsProof} />}
@@ -259,6 +264,28 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
               referenceLinks={campaign.referenceLinks}
               thumbnailUrl={coverUrl}
             />
+          </Card>
+        </section>
+      )}
+
+      {isAdmin && (
+        <section data-testid="pay-type-section">
+          <SectionHeader
+            title="Pay type"
+            description="CPM only, or Base pay + CPM. Base pay already approved keeps its amount; changes apply to new approvals."
+          />
+          <Card>
+            <ActionForm action={updatePayTypeAction.bind(null, id)} className="grid gap-4">
+              <PayTypeFields
+                defaultType={campaign.payoutType}
+                defaultAmount={campaign.basePayAmount === null ? null : Number(campaign.basePayAmount)}
+                defaultMinPct={campaign.basePayMinTier1Pct === null ? 30 : Number(campaign.basePayMinTier1Pct)}
+                allowBaseOnly={false}
+              />
+              <div>
+                <Button type="submit" size="sm" data-testid="pay-type-save">Save pay type</Button>
+              </div>
+            </ActionForm>
           </Card>
         </section>
       )}

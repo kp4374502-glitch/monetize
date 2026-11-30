@@ -302,7 +302,8 @@ export function ClipHistoryBrowser({
                   )}
                 </div>
                 <span className="text-base font-medium tracking-[-0.03em] text-gold-light" data-testid="history-payout">
-                  {money(c.payout)}
+                  {/* With approved base pay, the post's amount is base pay + its CPM payout. */}
+                  {c.basePayStatus === "approved" ? money(Number(c.basePayAmount ?? 0) + Number(c.payout ?? 0)) : money(c.payout)}
                 </span>
                 {canDelete && <DeleteClipButton campaignId={campaignId} clipId={c.id} />}
               </Card>

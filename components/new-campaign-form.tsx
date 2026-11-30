@@ -1,6 +1,7 @@
 import { createCampaignAction } from "@/app/campaigns/actions";
 import { ActionForm } from "@/components/action-form";
 import { DescriptionField, ReferenceLinksField, ThumbnailField } from "@/components/campaigns/brief-fields";
+import { PayTypeFields } from "@/components/campaigns/pay-type-fields";
 import { PLATFORMS, PLATFORM_LABELS } from "@/lib/campaigns/schemas";
 import { Button } from "@/components/ui/button";
 import { Card, SectionHeader } from "@/components/ui/card";
@@ -49,7 +50,9 @@ export function NewCampaignForm({ brands = [] }: { brands?: { userId: string; br
         </Card>
 
         <Card>
-          <h2 className="mb-4 text-sm font-bold uppercase tracking-widest text-text-secondary">Payout formula</h2>
+          <h2 className="mb-4 text-sm font-bold uppercase tracking-widest text-text-secondary">How posts are paid</h2>
+          <PayTypeFields />
+          <p className="mb-4 mt-5 text-sm text-text-secondary">CPM terms (used by CPM only and Base pay + CPM; enter 0 for Base pay only):</p>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Base rate ($)"><Input name="baseRate" type="number" step="0.01" min="0" required /></Field>
             <Field label="Divisor"><Input name="divisor" type="number" step="any" min="0" defaultValue={50} /></Field>

@@ -118,7 +118,7 @@ describe("getJoinableCampaign", () => {
     const c = await campaignSvc.getJoinableCampaign(open);
     expect(c).toMatchObject({ id: open, name: "Open run", rate: 1.5, eligiblePlatforms: ["tiktok", "instagram"] });
     expect(Object.keys(c!).sort()).toEqual([
-      "baseRate", "brandName", "description", "eligiblePlatforms", "id", "name", "rate", "referenceLinks", "thumbnailUrl",
+      "basePayAmount", "baseRate", "brandName", "description", "eligiblePlatforms", "id", "name", "payoutType", "rate", "referenceLinks", "thumbnailUrl",
     ]); // the public brief, never the blob path
   });
 

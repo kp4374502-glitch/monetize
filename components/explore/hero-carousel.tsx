@@ -156,7 +156,17 @@ function HeroSlide({ campaign }: { campaign: DiscoverCampaign }) {
           <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-text-secondary">
             <PlatformIcons platforms={eligiblePlatforms} />
             <span className="text-text-primary">
-              <span className="font-semibold text-gold-light">{rateLabel(rate)}</span>/1K views
+              {campaign.payoutType !== "cpm" && (
+                <>
+                  <span className="font-semibold text-gold-light">{compactMoney(campaign.basePayAmount ?? 0)}</span>/post
+                  {campaign.payoutType === "base_pay_cpm" && " + "}
+                </>
+              )}
+              {campaign.payoutType !== "base_pay" && (
+                <>
+                  <span className="font-semibold text-gold-light">{rateLabel(rate)}</span>/1K views
+                </>
+              )}
             </span>
             <span aria-hidden>·</span>
             <span>{compactMoney(remaining)} left</span>

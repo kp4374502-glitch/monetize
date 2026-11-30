@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { ZodError } from "zod";
 import { requireUserId } from "@/lib/auth/ensure-user";
 import * as svc from "@/lib/clips/service";
+import * as basePay from "@/lib/clips/base-pay";
 import type { ActionState } from "@/components/action-form";
 
 /**
@@ -80,6 +81,20 @@ export const editRejectionReasonAction = async (campaignId: string, clipId: stri
 
 export const markPaidAction =async (campaignId: string, clipId: string, _p: ActionState, _fd: FormData) =>
   run(campaignId, (u) => svc.markPaid(u, campaignId, clipId));
+
+// ---- base pay (campaigns paying "Base pay only" or "Base pay + CPM"; see lib/clips/base-pay.ts) ----
+
+/** Creator: attach the base pay screen recording (no 7-day wait). */
+export const attachBasePayProofAction = async (campaignId: string, clipId: string, _p: ActionState, fd: FormData) =>
+  run(campaignId, (u) => basePay.attachBasePayProof(u, campaignId, clipId, text(fd, "basePayProofUrl")));
+
+/** "Analytics Approve (Base pay)": Mod/CPE/Admin/Owner enters the tier-1 %; the minimum decides approve/refuse. */
+export const reviewBasePayAction = async (campaignId: string, clipId: string, _p: ActionState, fd: FormData) =>
+  run(campaignId, (u) => basePay.reviewBasePay(u, campaignId, clipId, text(fd, "tier1Pct")));
+
+/** Owner/Admin: mark a post's approved base pay as paid. */
+export const markBasePayPaidAction = async (campaignId: string, clipId: string, _p: ActionState, _fd: FormData) =>
+  run(campaignId, (u) => basePay.markBasePayPaid(u, campaignId, clipId));
 
 /** Owner/Admin only, any status — soft delete (see svc.deleteClip). The frontend confirms before submitting. */
 export const deleteClipAction = async (campaignId: string, clipId: string, _p: ActionState, _fd: FormData) =>

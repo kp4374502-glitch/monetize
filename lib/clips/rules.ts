@@ -230,3 +230,51 @@ export function analyticsGateState(
   if (now < unlocksAt) return { locked: true, reason: "not_yet_7_days", unlocksAt };
   return { locked: false };
 }
+
+// ---------------------------------------------------------------------------------------------
+// Base pay (Nov 2026). A campaign's payout_type decides which earning lines a post has:
+//   cpm          — the CPM formula above only (every campaign before this existed)
+//   base_pay     — a fixed amount per approved post; views are tracked but never change earnings
+//   base_pay_cpm — both, approved separately: base pay on an early screen recording (no 7-day wait,
+//                  no view minimum), CPM on the usual 7-day recording. The post's total is the sum.
+// Max Pay Per Post caps the CPM line only; base pay is never cut by it.
+// ---------------------------------------------------------------------------------------------
+
+export type PayoutType = "cpm" | "base_pay" | "base_pay_cpm";
+
+export const hasBasePay = (t: PayoutType) => t === "base_pay" || t === "base_pay_cpm";
+export const hasCpm = (t: PayoutType) => t === "cpm" || t === "base_pay_cpm";
+
+export const PAYOUT_TYPE_LABELS: Record<PayoutType, string> = {
+  cpm: "CPM only",
+  base_pay: "Base pay only",
+  base_pay_cpm: "Base pay + CPM",
+};
+
+/**
+ * A post qualifies for base pay when its tier-1 (US, UK, Canada, Australia) audience is AT LEAST the
+ * campaign's minimum — exactly 30% with a 30% minimum qualifies. No view minimum applies.
+ */
+export function basePayDecision(tier1Pct: number, minTier1Pct: number): { approved: true } | { approved: false; reason: string } {
+  if (tier1Pct >= minTier1Pct) return { approved: true };
+  return {
+    approved: false,
+    reason: `Tier-1 audience (US, UK, Canada, Australia) is ${tier1Pct}%, below the ${minTier1Pct}% needed for base pay.`,
+  };
+}
+
+/** What a post has earned so far: approved base pay + its CPM payout once Analytics Approved. */
+export function postEarnings(clip: { status: string; payout: string | null; basePayStatus: string | null; basePayAmount: string | null }) {
+  const basePay = clip.basePayStatus === "approved" ? Number(clip.basePayAmount ?? 0) : 0;
+  const cpm = clip.status === "approved" ? Number(clip.payout ?? 0) : 0;
+  return { basePay, cpm, total: basePay + cpm };
+}
+
+/** "$30/post + $2.00/1K views", "$30/post" or "$2.00/1K views" — a campaign's pay on Explore and the Join screen. */
+export function payLabel(c: { payoutType: PayoutType; basePayAmount: string | number | null; rate: number }) {
+  const base = `$${Number(c.basePayAmount ?? 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}/post`;
+  const cpm = `$${c.rate.toFixed(2)}/1K views`;
+  if (c.payoutType === "base_pay") return base;
+  if (c.payoutType === "base_pay_cpm") return `${base} + ${cpm}`;
+  return cpm;
+}

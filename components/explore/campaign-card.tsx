@@ -73,8 +73,19 @@ export function CampaignCard({ campaign, className }: { campaign: DiscoverCampai
               className="rounded-full border border-gold-border/40 bg-gold-light/15 px-2 py-0.5 text-xs font-semibold text-gold-light"
               title="Up to this much per 1,000 qualifying views"
             >
-              {rateLabel(rate)}
-              <span className="font-medium opacity-80">/1K</span>
+              {campaign.payoutType !== "cpm" && (
+                <>
+                  {compactMoney(campaign.basePayAmount ?? 0)}
+                  <span className="font-medium opacity-80">/post</span>
+                  {campaign.payoutType === "base_pay_cpm" && <span className="font-medium opacity-80"> + </span>}
+                </>
+              )}
+              {campaign.payoutType !== "base_pay" && (
+                <>
+                  {rateLabel(rate)}
+                  <span className="font-medium opacity-80">/1K</span>
+                </>
+              )}
             </span>
           </div>
         </div>
