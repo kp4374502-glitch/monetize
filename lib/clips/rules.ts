@@ -149,19 +149,22 @@ export function startOfUtcDay(now: Date): Date {
 }
 
 /**
- * Submission window: a post's link must reach Monetize within 1 hour (60 minutes) of the post going live on its
+ * Submission window: a post's link must reach Monetize within 7 days of the post going live on its
  * platform (clips.posted_at, from ScrapeCreators -- never the submission time). A post submitted later is
  * refused outright, nothing saved. An unknown posted_at is NOT treated as late: the clip is accepted and
  * shows "post time unknown" so a reviewer can check it by hand (an API hiccup must not block creators).
- * Exactly 60:00 still counts as on time. (Was 30 minutes until Nov 2026.)
+ * Exactly 7 days still counts as on time. (Was 30 minutes, then 1 hour, until 30 Nov 2026.)
  */
-export const SUBMISSION_WINDOW_MINUTES = 60;
+export const SUBMISSION_WINDOW_MINUTES = 7 * 24 * 60;
 
-/** "1 hour" / "2 hours" / "45 minutes" -- how the window reads in messages to creators and reviewers. */
-export const SUBMISSION_WINDOW_LABEL =
-  SUBMISSION_WINDOW_MINUTES % 60 === 0
-    ? `${SUBMISSION_WINDOW_MINUTES / 60} hour${SUBMISSION_WINDOW_MINUTES === 60 ? "" : "s"}`
-    : `${SUBMISSION_WINDOW_MINUTES} minutes`;
+/** "7 days" / "1 hour" / "45 minutes" -- how the window reads in messages to creators and reviewers. */
+export function windowLabel(minutes: number): string {
+  const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  if (minutes % 1440 === 0) return plural(minutes / 1440, "day");
+  if (minutes % 60 === 0) return plural(minutes / 60, "hour");
+  return plural(minutes, "minute");
+}
+export const SUBMISSION_WINDOW_LABEL = windowLabel(SUBMISSION_WINDOW_MINUTES);
 
 export function isSubmittedTooLate(postedAt: Date | null, now: Date = new Date()): boolean {
   if (postedAt === null) return false;
