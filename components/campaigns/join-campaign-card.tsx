@@ -3,7 +3,7 @@ import { joinCampaignAction } from "@/app/campaigns/actions";
 import { CampaignBrief } from "@/components/campaigns/campaign-brief";
 import { CampaignCover } from "@/components/explore/cover-art";
 import { PlatformIcons } from "@/components/explore/platform-icon";
-import { rateLabel } from "@/components/explore/format";
+import { payLabel, type PayoutType } from "@/lib/clips/rules";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
@@ -21,6 +21,8 @@ export function JoinCampaignCard({
     brandName: string;
     eligiblePlatforms: string[];
     rate: number;
+    payoutType: PayoutType;
+    basePayAmount: string | null;
     description: string | null;
     referenceLinks: string[];
     thumbnailUrl: string | null;
@@ -44,8 +46,9 @@ export function JoinCampaignCard({
           </h1>
           <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-sm text-text-secondary">
             <PlatformIcons platforms={campaign.eligiblePlatforms} size="sm" />
-            <span>
-              Up to <span className="font-semibold text-gold-light">{rateLabel(campaign.rate)}</span>/1K views
+            <span className="font-semibold text-gold-light" data-testid="join-pay">
+              {campaign.payoutType === "cpm" ? "Up to " : ""}
+              {payLabel(campaign)}
             </span>
           </div>
           <div className="mt-5">

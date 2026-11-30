@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Callout, Card, SectionHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { clipApproveAction, markPaidAction, reviewAction } from "@/app/campaigns/clip-actions";
-import { canRejectInline, canSetManualViews } from "@/lib/clips/rules";
+import { canRejectInline, canSetManualViews, hasCpm, postEarnings, type PayoutType } from "@/lib/clips/rules";
+import { BasePayReviewLine, PostTotal, type BasePayTerms } from "./base-pay-line";
 import { DeleteClipButton } from "./delete-clip-button";
 import { AnalyticsProof, ClipApprovedBadge, CreatorPostNumber, InlineRejectForm, ManualViewsForm, PctForm, PostNumber, Stats, StatusBadge, money, type ClipRow } from "./clip-parts";
 import { ClipLinkLine, ClipThumbLink } from "./clip-preview";
@@ -42,8 +43,14 @@ export function ReviewQueue({
   canClipApprove = false,
   canMarkPaid = false,
   requireAnalyticsProof = true,
+  payoutType = "cpm",
+  basePay = null,
 }: {
   campaignId: string;
+  /** How the campaign pays. "base_pay" hides the CPM analytics steps; "base_pay_cpm" shows both lines. */
+  payoutType?: PayoutType;
+  /** The campaign's base pay terms (null on a CPM-only campaign). */
+  basePay?: BasePayTerms | null;
   pending: Row[];
   awaitingPayment: Row[];
   /** false = this campaign pays on views alone: no proof line, no audience % box, plain "Approve". */
@@ -57,7 +64,9 @@ export function ReviewQueue({
 }) {
   // A campaign without analytics has a single approval step: the plain "Approve" button. The separate
   // Post Approve content check isn't offered there (it never gated payment, so nothing depends on it).
-  const showPostApprove = canClipApprove && requireAnalyticsProof;
+  const showPostApprove = canClipApprove && (requireAnalyticsProof || basePay !== null);
+  const cpm = hasCpm(payoutType);
+  const approveLabel = !requireAnalyticsProof ? "Approve" : payoutType === "base_pay_cpm" ? "Analytics Approve (CPM)" : "Analytics Approve";
   return (
     <>
       <section>
@@ -91,8 +100,10 @@ export function ReviewQueue({
                         <span>{c.flaggedReason}</span>
                       </Callout>
                     )}
-                    {requireAnalyticsProof ? (
+                    {basePay && <BasePayReviewLine campaignId={campaignId} clip={c} terms={basePay} canMarkPaid={canMarkPaid} />}
+                    {!cpm ? null : requireAnalyticsProof ? (
                       <>
+                        {payoutType === "base_pay_cpm" && <p className="pt-1 text-sm font-semibold">CPM</p>}
                         <ProofLine clip={c} campaignId={campaignId} missingId="proof-missing" />
                         <PctForm campaignId={campaignId} clip={c} />
                       </>
@@ -102,15 +113,18 @@ export function ReviewQueue({
                       </p>
                     )}
                     {canSetManualViews(c) && <ManualViewsForm campaignId={campaignId} clip={c} />}
+                    <PostTotal clip={c} payoutType={payoutType} />
                     <div className="flex flex-wrap items-center gap-2 border-t border-subtle pt-3">
                       {showPostApprove && <ClipApproveButton campaignId={campaignId} clip={c} />}
                       <ActionForm action={reviewAction.bind(null, campaignId, c.id)} className="flex flex-1 flex-wrap items-center gap-2">
                         {/* Its own full row on phones (a fixed 224px minimum overflowed a 360px screen next to the
                             thumbnail); from sm the same flexible box with a 224px minimum as before. */}
                         <Input name="reason" placeholder="Reason (required to reject)" className="min-w-0 flex-1 basis-full sm:min-w-56 sm:basis-0" />
-                        <Button type="submit" name="intent" value="approve" formNoValidate size="sm">
-                          {requireAnalyticsProof ? "Analytics Approve" : "Approve"}
-                        </Button>
+                        {cpm && (
+                          <Button type="submit" name="intent" value="approve" formNoValidate size="sm">
+                            {approveLabel}
+                          </Button>
+                        )}
                         <Button type="submit" name="intent" value="reject" variant="danger" formNoValidate size="sm">Reject</Button>
                       </ActionForm>
                       {canDelete && <DeleteClipButton campaignId={campaignId} clipId={c.id} />}
@@ -143,14 +157,16 @@ export function ReviewQueue({
                       <CreatorPostNumber n={creatorPostNumber} />
                       <ClipLinkLine clip={c} showCaption={false} />
                       <Stats clip={c} />
-                      <span className="text-base font-medium tracking-[-0.03em] text-gold-light" data-testid="payment-amount">{money(c.payout)}</span>
+                      <span className="text-base font-medium tracking-[-0.03em] text-gold-light" data-testid="payment-amount">
+                        {basePay ? money(postEarnings(c).total) : money(c.payout)}
+                      </span>
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {showPostApprove && <ClipApproveButton campaignId={campaignId} clip={c} />}
-                    {canMarkPaid && (
+                    {canMarkPaid && cpm && c.status === "approved" && c.paidStatus === "unpaid" && (
                       <ActionForm action={markPaidAction.bind(null, campaignId, c.id)}>
-                        <Button type="submit" size="sm" disabled={c.payout === null}>Mark paid</Button>
+                        <Button type="submit" size="sm" disabled={c.payout === null}>{basePay ? "Mark CPM paid" : "Mark paid"}</Button>
                       </ActionForm>
                     )}
                     {canRejectInline(c) && <InlineRejectForm campaignId={campaignId} clipId={c.id} />}
@@ -158,8 +174,10 @@ export function ReviewQueue({
                   </div>
                 </div>
                 <div className="mt-3 space-y-2.5">
-                  {requireAnalyticsProof && <ProofLine clip={c} campaignId={campaignId} />}
-                  {requireAnalyticsProof && <PctForm campaignId={campaignId} clip={c} />}
+                  {basePay && <BasePayReviewLine campaignId={campaignId} clip={c} terms={basePay} canMarkPaid={canMarkPaid} />}
+                  {cpm && requireAnalyticsProof && <ProofLine clip={c} campaignId={campaignId} />}
+                  {cpm && requireAnalyticsProof && <PctForm campaignId={campaignId} clip={c} />}
+                  <PostTotal clip={c} payoutType={payoutType} />
                   {canSetManualViews(c) && <ManualViewsForm campaignId={campaignId} clip={c} />}
                 </div>
               </Card>

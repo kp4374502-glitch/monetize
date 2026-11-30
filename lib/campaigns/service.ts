@@ -22,6 +22,7 @@ import {
   campaignDetailsSchema,
   createCampaignSchema,
   eligiblePlatformsSchema,
+  payTypeSchema,
   payoutSettingsSchema,
   updateCampaignSchema,
   type CampaignInput,
@@ -77,6 +78,7 @@ export async function createCampaign(
         description: data.description,
         referenceLinks: data.referenceLinks,
         thumbnailPath,
+        ...payTypeColumns(data),
         ownerUserId: brandOwnerUserId || actorId,
       })
       .returning();
@@ -85,6 +87,36 @@ export async function createCampaign(
     if (thumbnailPath) await store.del(thumbnailPath).catch(() => {}); // don't orphan the upload
     throw e;
   }
+}
+
+/** campaigns columns for a parsed pay type: CPM-only clears the base pay fields. */
+function payTypeColumns(p: { payoutType: "cpm" | "base_pay" | "base_pay_cpm"; basePayAmount?: number; basePayMinTier1Pct: number }) {
+  return p.payoutType === "cpm"
+    ? { payoutType: p.payoutType, basePayAmount: null, basePayMinTier1Pct: null }
+    : { payoutType: p.payoutType, basePayAmount: p.basePayAmount!.toFixed(2), basePayMinTier1Pct: String(p.basePayMinTier1Pct) };
+}
+
+/**
+ * Owner/Admin: change how a live campaign pays — CPM only <-> Base pay + CPM, and the base pay amount
+ * and tier-1 minimum. Applies going forward: base pay already approved keeps the amount snapshotted on
+ * the post, and CPM terms aren't touched (they're edited under Pay & limits). "Base pay only" can only
+ * be chosen when creating a campaign: switching an existing campaign to it would strand posts already
+ * in the CPM analytics flow, and switching away would strand base-pay-only posts.
+ */
+export async function updatePayType(actorId: string, campaignId: string, input: unknown) {
+  await requireRole(actorId, campaignId, "admin");
+  const data = payTypeSchema.parse(input);
+  const [current] = await db
+    .select({ payoutType: campaigns.payoutType })
+    .from(campaigns)
+    .where(eq(campaigns.id, campaignId))
+    .limit(1);
+  if (!current) throw new Error("Campaign not found.");
+  if ((current.payoutType === "base_pay") !== (data.payoutType === "base_pay")) {
+    throw new Error("\"Base pay only\" can only be chosen when a campaign is created. Switch between CPM only and Base pay + CPM instead.");
+  }
+  const [row] = await db.update(campaigns).set(payTypeColumns(data)).where(eq(campaigns.id, campaignId)).returning();
+  return row;
 }
 
 /** Validates and uploads a thumbnail; returns its blob pathname. Throws a creator-readable error. */
@@ -536,6 +568,8 @@ export async function getJoinableCampaign(campaignId: string) {
       description: campaigns.description,
       referenceLinks: campaigns.referenceLinks,
       thumbnailPath: campaigns.thumbnailPath,
+      payoutType: campaigns.payoutType,
+      basePayAmount: campaigns.basePayAmount,
     })
     .from(campaigns)
     .where(and(eq(campaigns.id, campaignId), eq(campaigns.status, "active")))
@@ -571,6 +605,8 @@ export async function listDiscoverCampaigns(userId: string | null) {
       viewMinimum: campaigns.viewMinimum,
       requireAnalyticsProof: campaigns.requireAnalyticsProof,
       thumbnailPath: campaigns.thumbnailPath,
+      payoutType: campaigns.payoutType,
+      basePayAmount: campaigns.basePayAmount,
       createdAt: campaigns.createdAt,
     })
     .from(campaigns)
@@ -617,6 +653,8 @@ export async function listDiscoverCampaigns(userId: string | null) {
       // 0..1, clamped: a campaign can't show more than a full bar even if spend overshoots.
       progress: budget > 0 ? Math.min(spent / budget, 1) : 0,
       thumbnailUrl: thumbnailUrl(r.id, r.thumbnailPath),
+      payoutType: r.payoutType,
+      basePayAmount: r.basePayAmount === null ? null : Number(r.basePayAmount),
       createdAt: r.createdAt,
     };
   });

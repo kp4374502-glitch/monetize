@@ -21,6 +21,15 @@ function parseCampaignForm(fd: FormData) {
   };
 }
 
+/** Pay type fields (new-campaign form and the campaign's Pay type card). */
+function parsePayType(fd: FormData) {
+  return {
+    payoutType: fd.get("payoutType") || undefined,
+    basePayAmount: fd.get("basePayAmount"),
+    basePayMinTier1Pct: fd.get("basePayMinTier1Pct"),
+  };
+}
+
 /** The brief fields (description + 1-4 reference links) from the new-campaign and edit-brief forms. */
 function parseBrief(fd: FormData) {
   return { description: fd.get("description"), referenceLinks: fd.getAll("referenceLinks") };
@@ -45,13 +54,24 @@ export async function createCampaignAction(_p: ActionState, fd: FormData): Promi
     const brandOwner = String(fd.get("brandOwnerUserId") ?? "").trim() || null; // approved brand, or the Owner
     const thumbnail = await thumbnailBytes(fd);
     if (!thumbnail) return { error: "Add a campaign thumbnail (16:9, at least 1280×720)." };
-    const campaign = await svc.createCampaign(userId, { ...parseCampaignForm(fd), ...parseBrief(fd) }, brandOwner, thumbnail);
+    const campaign = await svc.createCampaign(userId, { ...parseCampaignForm(fd), ...parseBrief(fd), ...parsePayType(fd) }, brandOwner, thumbnail);
     id = campaign.id;
   } catch (e) {
     return friendly(e);
   }
   revalidatePath("/explore");
   redirect(`/campaigns/${id}`); // outside the try: redirect() works by throwing
+}
+
+/** Owner/Admin: switch CPM only <-> Base pay + CPM, and set the base pay amount and tier-1 minimum. */
+export async function updatePayTypeAction(campaignId: string, _p: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    await svc.updatePayType(await requireUserId(), campaignId, parsePayType(fd));
+  } catch (e) {
+    return friendly(e);
+  }
+  for (const path of [`/campaigns/${campaignId}`, "/explore"]) revalidatePath(path);
+  return { ok: true, message: "Saved. Base pay already approved keeps its amount; new approvals use this." };
 }
 
 /** Owner/Admin: edit description and reference links; a chosen file replaces the thumbnail. */

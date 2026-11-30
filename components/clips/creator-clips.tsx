@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Callout, Card, SectionHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { attachProofAction, refreshViewsAction, submitClipAction } from "@/app/campaigns/clip-actions";
-import { analyticsGateState, hasAnalyticsProof } from "@/lib/clips/rules";
+import { analyticsGateState, hasAnalyticsProof, hasCpm, postEarnings, type PayoutType } from "@/lib/clips/rules";
+import { BasePayCreatorLine, type BasePayTerms } from "./base-pay-line";
 import { ClipApprovedBadge, PostNumber, StatusBadge, Stats, money, type ClipRow } from "./clip-parts";
 import { ClipThumbLink } from "./clip-preview";
 
@@ -17,8 +18,14 @@ export function CreatorClips({
   viewMinimum,
   campaignStatus,
   requireAnalyticsProof = true,
+  payoutType = "cpm",
+  basePay = null,
 }: {
   campaignId: string;
+  /** How the campaign pays; "base_pay" has no CPM line at all. */
+  payoutType?: PayoutType;
+  /** The campaign's base pay terms (null on a CPM-only campaign). */
+  basePay?: BasePayTerms | null;
   clips: (ClipRow & { postNumber: number })[];
   viewMinimum: number;
   campaignStatus: string;
@@ -26,16 +33,21 @@ export function CreatorClips({
   requireAnalyticsProof?: boolean;
 }) {
   const paused = campaignStatus === "paused";
+  // The CPM proof steps exist only on a campaign that pays CPM; a base-pay-only post just needs its recording.
+  const cpmProof = requireAnalyticsProof && hasCpm(payoutType);
+  const addHint = !basePay
+    ? requireAnalyticsProof
+      ? `Posts earn once they pass ${viewMinimum.toLocaleString()} views and are approved with analytics proof.`
+      : `Posts earn once they pass ${viewMinimum.toLocaleString()} views and are approved. No analytics proof needed.`
+    : payoutType === "base_pay"
+      ? `Each approved post earns ${money(basePay.amount)} base pay when at least ${basePay.minTier1Pct}% of its audience is US, UK, Canada or Australia.`
+      : `Each approved post earns ${money(basePay.amount)} base pay (${basePay.minTier1Pct}%+ tier-1 audience), plus CPM on its views after 7 days.`;
   return (
     <>
       <Card>
         <SectionHeader
           title="Add a post"
-          description={
-            requireAnalyticsProof
-              ? `Posts earn once they pass ${viewMinimum.toLocaleString()} views and are approved with analytics proof.`
-              : `Posts earn once they pass ${viewMinimum.toLocaleString()} views and are approved. No analytics proof needed.`
-          }
+          description={addHint}
         />
         <ActionForm action={submitClipAction.bind(null, campaignId)} className="flex flex-wrap items-start gap-2">
           {/* Full row and shrinkable on phones (a fixed 288px minimum overflowed a 360px screen); from sm as before. */}
@@ -79,7 +91,13 @@ export function CreatorClips({
                     <p className="text-sm text-text-secondary">
                       Earnings:{" "}
                       <span className="font-bold text-gold-light" data-testid="my-earnings">
-                        {c.status === "approved" ? money(c.payout) : "—"}
+                        {basePay
+                          ? postEarnings(c).total > 0
+                            ? money(postEarnings(c).total)
+                            : "—"
+                          : c.status === "approved"
+                            ? money(c.payout)
+                            : "—"}
                       </span>
                     </p>
 
@@ -91,7 +109,10 @@ export function CreatorClips({
                       </Callout>
                     )}
 
-                    {!requireAnalyticsProof ? null : hasAnalyticsProof(c) ? (
+                    {basePay && <BasePayCreatorLine campaignId={campaignId} clip={c} terms={basePay} />}
+                    {basePay && cpmProof && <p className="pt-1 text-sm font-semibold">CPM</p>}
+
+                    {!cpmProof ? null : hasAnalyticsProof(c) ? (
                       <div className="space-y-1.5">
                         <p className="flex items-center gap-1.5 text-xs text-green-400">
                           <CheckCircle2 className="h-3.5 w-3.5" /> Proof submitted{c.analyticsScreenshotPathname && " (screenshot)"}
@@ -158,7 +179,7 @@ export function CreatorClips({
                     )}
 
                     <div className="flex flex-wrap items-start gap-2 pt-1">
-                      {requireAnalyticsProof && c.paidStatus === "unpaid" && !gate.locked && (
+                      {cpmProof && c.paidStatus === "unpaid" && !gate.locked && (
                         <ActionForm
                           action={attachProofAction.bind(null, campaignId, c.id)}
                           className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2 sm:min-w-64 sm:basis-0"

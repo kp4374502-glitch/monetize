@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Wallet } from "lucide-react";
 import { requireUserId } from "@/lib/auth/ensure-user";
 import { getPayoutsOverview } from "@/lib/clips/service";
-import { markPaidAction } from "@/app/campaigns/clip-actions";
+import { markBasePayPaidAction, markPaidAction } from "@/app/campaigns/clip-actions";
 import { ActionForm } from "@/components/action-form";
 import { Button } from "@/components/ui/button";
 import { Card, StatCard } from "@/components/ui/card";
@@ -38,7 +38,7 @@ export default async function PayoutsPage() {
     .map(([creatorUsername, list]) => ({
       creatorUsername,
       list,
-      total: list.reduce((n, r) => n + Number(r.clip.payout ?? 0), 0),
+      total: list.reduce((n, r) => n + r.cpmOwed + r.basePayOwed, 0),
     }))
     .sort((a, b) => b.total - a.total);
 
@@ -114,11 +114,26 @@ export default async function PayoutsPage() {
                           {r.brandName}
                         </p>
                       </div>
-                      <div className="flex shrink-0 items-center gap-3">
-                        <span className="text-base font-medium tracking-[-0.03em] text-gold-light">{money(r.clip.payout)}</span>
-                        <ActionForm action={markPaidAction.bind(null, r.campaignId, r.clip.id)}>
-                          <Button type="submit" size="sm" disabled={r.clip.payout === null}>Mark paid</Button>
-                        </ActionForm>
+                      {/* One row per post; base pay and CPM are separate lines, each paid on its own. */}
+                      <div className="flex shrink-0 flex-col items-end gap-2">
+                        {r.basePayOwed > 0 && (
+                          <div className="flex items-center gap-3" data-testid="payout-base-pay">
+                            <span className="text-xs text-text-secondary">Base pay</span>
+                            <span className="text-base font-medium tracking-[-0.03em] text-gold-light">{money(r.basePayOwed)}</span>
+                            <ActionForm action={markBasePayPaidAction.bind(null, r.campaignId, r.clip.id)}>
+                              <Button type="submit" size="sm">Mark paid</Button>
+                            </ActionForm>
+                          </div>
+                        )}
+                        {r.cpmOwed > 0 && (
+                          <div className="flex items-center gap-3">
+                            {r.basePayOwed > 0 && <span className="text-xs text-text-secondary">CPM</span>}
+                            <span className="text-base font-medium tracking-[-0.03em] text-gold-light">{money(r.cpmOwed)}</span>
+                            <ActionForm action={markPaidAction.bind(null, r.campaignId, r.clip.id)}>
+                              <Button type="submit" size="sm">Mark paid</Button>
+                            </ActionForm>
+                          </div>
+                        )}
                       </div>
                     </li>
                   ))}
