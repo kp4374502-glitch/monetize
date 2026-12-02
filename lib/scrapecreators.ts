@@ -177,7 +177,16 @@ export async function fetchClipMetadata(url: string, platform: Platform, opts: F
         const res = await doFetch(`${BASE}${ENDPOINT[platform]}?url=${encodeURIComponent(url)}`, {
           headers: { "x-api-key": apiKey },
         });
-        if (!res.ok) throw new Error(`ScrapeCreators responded ${res.status}`);
+        if (!res.ok) {
+          // 401 (bad key) / 402 (out of credits) will not fix themselves in the next few seconds, so
+          // don't burn 7s of backoff per post on them — a dashboard-wide refresh of dozens of posts
+          // would otherwise outlast the serverless function and surface as a client-side crash.
+          if (res.status === 401 || res.status === 402) {
+            lastError = `ScrapeCreators responded ${res.status} (${res.status === 402 ? "out of credits" : "invalid API key"})`;
+            break;
+          }
+          throw new Error(`ScrapeCreators responded ${res.status}`);
+        }
         const parsed = parse(platform, await res.json());
         // A post's publish date never changes, so never let a fetch that came back without one
         // (e.g. the platform omitted the field this time) clobber an already-known-good value.

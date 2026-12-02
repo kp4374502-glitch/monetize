@@ -368,7 +368,23 @@ export async function refreshViews(actorId: string, campaignId: string, clipId: 
  * non-negotiable rule). Sequential, one ScrapeCreators call per clip, so it's capped per click to
  * bound how long the request runs; anything past the cap still gets picked up by the daily cron.
  */
-export async function refreshCampaignClips(actorId: string, campaignId: string, opts: FetchOptions = {}, limit = 40) {
+export interface RefreshBudget {
+  /** Stop starting new lookups after this long, so the request always finishes inside the function's maxDuration. */
+  deadlineMs?: number;
+  /** Lookups in flight at once. */
+  concurrency?: number;
+  /** Give up early after this many failures in a row (ScrapeCreators down / out of credits). */
+  maxConsecutiveFailures?: number;
+}
+
+export async function refreshCampaignClips(
+  actorId: string,
+  campaignId: string,
+  opts: FetchOptions = {},
+  limit = 40,
+  budget: RefreshBudget = {},
+) {
+  const { deadlineMs = 40_000, concurrency = 5, maxConsecutiveFailures = 5 } = budget;
   await requireRole(actorId, campaignId, "mod");
   const campaign = await loadCampaign(campaignId);
   // Mirrors the UI's disabled-button state; this is the defense-in-depth path for a direct POST.
@@ -380,14 +396,38 @@ export async function refreshCampaignClips(actorId: string, campaignId: string, 
     .orderBy(sql`${clips.lastRefreshedAt} asc nulls first`)
     .limit(limit);
 
+  // A small worker pool instead of one lookup at a time: 40 sequential ScrapeCreators calls could
+  // outlast the serverless function, and a timed-out server action shows up in the browser as
+  // "Application error: a client-side exception has occurred". Workers stop picking up new posts
+  // once the deadline passes or ScrapeCreators keeps failing; whatever is left stays for the next
+  // click / the daily cron (oldest-refreshed first, so nothing starves).
+  const startedAt = Date.now();
+  let next = 0;
+  let attempted = 0;
   let updated = 0;
   let failed = 0;
-  for (const clip of due) {
-    const r = await refreshClipRow(clip, campaign, opts);
-    if (r.updated) updated++;
-    else failed++;
-  }
-  return { attempted: due.length, updated, failed };
+  let consecutiveFailures = 0;
+  const worker = async () => {
+    while (next < due.length && Date.now() - startedAt < deadlineMs && consecutiveFailures < maxConsecutiveFailures) {
+      const clip = due[next++];
+      attempted++;
+      let ok = false;
+      try {
+        ok = (await refreshClipRow(clip, campaign, opts)).updated;
+      } catch {
+        ok = false; // one bad post must never abort the rest of the run
+      }
+      if (ok) {
+        updated++;
+        consecutiveFailures = 0;
+      } else {
+        failed++;
+        consecutiveFailures++;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, due.length)) }, worker));
+  return { attempted, updated, failed, remaining: due.length - attempted };
 }
 
 /**
