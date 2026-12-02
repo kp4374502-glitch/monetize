@@ -9,7 +9,7 @@ import { ExploreSkeleton } from "@/components/explore/explore-skeleton";
 
 /**
  * Every active campaign a creator can join — where new creators land after onboarding. Public: signed-out
- * visitors (e.g. from monetizex.in's "Start earning") can browse it, with "Sign in / Sign up" in the header;
+ * visitors (e.g. from monetizeugc.com's "Start earning") can browse it, with "Sign in / Sign up" in the header;
  * opening or joining a campaign still needs a session (middleware sends them to /sign-in and back).
  */
 export default async function ExplorePage() {

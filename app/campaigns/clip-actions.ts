@@ -45,9 +45,11 @@ export const refreshViewsAction = async (campaignId: string, clipId: string, _p:
 export const refreshCampaignViewsAction = async (campaignId: string, _p: ActionState, _fd: FormData) =>
   run(campaignId, async (u) => {
     const r = await svc.refreshCampaignClips(u, campaignId);
-    if (r.attempted === 0) return "No pending or approved-unpaid posts to refresh.";
-    const failedNote = r.failed ? ` ${r.failed} could not be refreshed right now — ScrapeCreators may be rate-limited or low on credits.` : "";
-    return `Refreshed ${r.updated} of ${r.attempted} post${r.attempted === 1 ? "" : "s"}.${failedNote}`;
+    if (r.attempted === 0 && r.remaining === 0) return "No pending or approved-unpaid posts to refresh.";
+    if (r.attempted === 0) return "Ran out of time before refreshing any posts — try again in a moment.";
+    const failedNote = r.failed ? ` ${r.failed} could not be refreshed right now — ScrapeCreators may be rate-limited or out of credits.` : "";
+    const remainingNote = r.remaining ? ` ${r.remaining} more were left for the next refresh.` : "";
+    return `Refreshed ${r.updated} of ${r.attempted} post${r.attempted === 1 ? "" : "s"}.${failedNote}${remainingNote}`;
   });
 
 export const setPctAction = async (campaignId: string, clipId: string, _p: ActionState, fd: FormData) =>

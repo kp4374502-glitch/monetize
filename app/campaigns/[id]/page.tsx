@@ -35,6 +35,11 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, SectionHeader, StatCard } from "@/components/ui/card";
 
 /** Campaign dashboard: creators see their own clips; Brand sees a read-only feed; Mods/Admins/Owner see the review queue. */
+// The "Refresh all views now" server action runs under this page's limits. Without an explicit value a
+// slow ScrapeCreators run can be killed mid-request, which the browser reports as a client-side crash.
+// refreshCampaignClips stops starting new lookups after ~40s so it always finishes inside this.
+export const maxDuration = 60;
+
 export default async function CampaignPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const userId = await requireUserId();

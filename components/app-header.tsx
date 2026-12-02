@@ -18,7 +18,7 @@ export function AppHeader() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         {/* The logo goes to the marketing site. In the app, signed-in users move between their campaigns with the
             campaign switcher and reach active campaigns via Explore. */}
-        <Logo href="https://monetizex.in/" label="Monetize website" compact />
+        <Logo href="https://monetizeugc.com/" label="Monetize website" compact />
         <nav className="flex min-w-0 items-center gap-2.5" aria-label="Main">
           <SignedIn>
             {/* Order matches the bar before HeaderNav existed: page links, then switcher, bell, account. The
@@ -31,7 +31,7 @@ export function AppHeader() {
             <HeaderMoreMenu />
           </SignedIn>
           <SignedOut>
-            {/* Signed-out visitors (e.g. browsing /explore from monetizex.in) sign in or sign up here — it sits
+            {/* Signed-out visitors (e.g. browsing /explore from monetizeugc.com) sign in or sign up here — it sits
                 where the Campaigns switcher is once they're in. Owners/Admins keep their own sign-in link. */}
             <Link
               href="/sign-in?as=admin"

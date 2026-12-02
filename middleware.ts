@@ -12,6 +12,10 @@ const isPublicRoute = createRouteMatcher([
   "/api/campaign-thumbnail/(.*)", // the card images on public /explore
   "/api/reports/brand/(.*)", // brand Google Sheet feed; protected by its signed token, not a session
   "/api/cron/(.*)", // authenticated by CRON_SECRET inside the route, not by a Clerk session
+  // Marketing pages answered by the landing project through the rewrites in next.config.mjs.
+  "/brand",
+  "/case-studies",
+  "/services",
 ]);
 
 export default clerkMiddleware(

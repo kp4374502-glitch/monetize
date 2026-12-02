@@ -83,7 +83,7 @@ function Landing() {
           <Link href="/explore" className={buttonVariants({ variant: "primary", size: "lg", className: "min-h-14 flex-1" })}>
             View your payouts
           </Link>
-          <a href="https://monetizex.in/#case-studies" className={buttonVariants({ variant: "outline", size: "lg", className: "min-h-14 flex-1" })}>
+          <a href="https://monetizeugc.com/#case-studies" className={buttonVariants({ variant: "outline", size: "lg", className: "min-h-14 flex-1" })}>
             See a Demo
           </a>
         </div>

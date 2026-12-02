@@ -146,6 +146,16 @@ describe("ScrapeCreators module", () => {
     expect(r).toMatchObject({ ok: true, stale: true, data: { views: 321 } });
   });
 
+  it("does not retry (or back off) on 402 out-of-credits", async () => {
+    let calls = 0;
+    const noCredits = (async () => { calls++; return { ok: false, status: 402, json: async () => ({}) }; }) as unknown as typeof fetch;
+    const waits: number[] = [];
+    const r = await fetchClipMetadata(tiktok(), "tiktok", { fetchImpl: noCredits, sleep: async (ms) => void waits.push(ms) });
+    expect(r).toMatchObject({ ok: false });
+    expect(calls).toBe(1);
+    expect(waits).toEqual([]);
+  });
+
   it("with no cache and a failing API, returns ok:false rather than throwing", async () => {
     const r = await fetchClipMetadata(tiktok(), "tiktok", { fetchImpl: failFetch, sleep });
     expect(r.ok).toBe(false);
@@ -1273,6 +1283,23 @@ describe('refreshCampaignClips (dashboard "Refresh all views now")', () => {
     for (let i = 0; i < 3; i++) await makeClip("c1", campX, 1000);
     const r = await svc.refreshCampaignClips("owner", campX, opts(5000), 2);
     expect(r).toMatchObject({ attempted: 2, updated: 2 });
+  });
+
+  it("stops early when ScrapeCreators keeps failing, instead of grinding through every post", async () => {
+    const campX = await freshCampaign("Refresh circuit breaker");
+    for (let i = 0; i < 8; i++) await makeClip("c1", campX, 1000);
+    let calls = 0;
+    const down = (async () => { calls++; return { ok: false, status: 402, json: async () => ({}) }; }) as unknown as typeof fetch;
+    const r = await svc.refreshCampaignClips("owner", campX, { fetchImpl: down, sleep }, 40, { concurrency: 1, maxConsecutiveFailures: 3 });
+    expect(r).toMatchObject({ attempted: 3, updated: 0, failed: 3, remaining: 5 });
+    expect(calls).toBe(3); // 402 = out of credits: one call per post, no 3x retry/backoff
+  });
+
+  it("stops starting new lookups once the time budget is spent (so the request can't outlast the function)", async () => {
+    const campX = await freshCampaign("Refresh deadline");
+    for (let i = 0; i < 3; i++) await makeClip("c1", campX, 1000);
+    const r = await svc.refreshCampaignClips("owner", campX, opts(5000), 40, { deadlineMs: 0 });
+    expect(r).toMatchObject({ attempted: 0, updated: 0, failed: 0, remaining: 3 });
   });
 
   it("refuses while the campaign is paused, and resumes once reopened", async () => {
