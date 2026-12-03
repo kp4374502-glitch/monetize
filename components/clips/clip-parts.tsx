@@ -127,7 +127,7 @@ export function Stats({ clip }: { clip: ClipRow }) {
 }
 
 /** Qualifying Audience % entry — shared by the dashboard review queue and the History rows. Disabled until analytics proof exists. */
-export function PctForm({ campaignId, clip }: { campaignId: string; clip: ClipRow }) {
+export function PctForm({ campaignId, clip, placeholder = "Qualifying audience %" }: { campaignId: string; clip: ClipRow; placeholder?: string }) {
   return (
     <ActionForm action={setPctAction.bind(null, campaignId, clip.id)} className="flex flex-wrap items-center gap-2">
       <Input
@@ -136,7 +136,7 @@ export function PctForm({ campaignId, clip }: { campaignId: string; clip: ClipRo
         step="0.01"
         min="0"
         max="100"
-        placeholder="Qualifying audience %"
+        placeholder={placeholder}
         defaultValue={clip.qualifyingAudiencePct ?? ""}
         disabled={!hasAnalyticsProof(clip)}
         className="w-52"

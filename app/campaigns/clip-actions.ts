@@ -86,11 +86,11 @@ export const markPaidAction =async (campaignId: string, clipId: string, _p: Acti
 
 // ---- base pay (campaigns paying "Base pay only" or "Base pay + CPM"; see lib/clips/base-pay.ts) ----
 
-/** Creator: attach the base pay screen recording (no 7-day wait). */
+/** Creator, base-pay-only campaigns: attach the analytics proof (no 7-day wait). */
 export const attachBasePayProofAction = async (campaignId: string, clipId: string, _p: ActionState, fd: FormData) =>
   run(campaignId, (u) => basePay.attachBasePayProof(u, campaignId, clipId, text(fd, "basePayProofUrl")));
 
-/** "Analytics Approve (Base pay)": Mod/CPE/Admin/Owner enters the tier-1 %; the minimum decides approve/refuse. */
+/** Base-pay-only "Analytics Approve": Mod/CPE/Admin/Owner enters the tier-1 %; the minimum decides approve/refuse. */
 export const reviewBasePayAction = async (campaignId: string, clipId: string, _p: ActionState, fd: FormData) =>
   run(campaignId, (u) => basePay.reviewBasePay(u, campaignId, clipId, text(fd, "tier1Pct")));
 

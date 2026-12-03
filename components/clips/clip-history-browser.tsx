@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Callout, Card, SectionHeader, StatCard } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/input";
 import { clipApproveAction, markPaidAction, reviewAction, setPostedAtAction } from "@/app/campaigns/clip-actions";
-import { analyticsGateState, canEnterPctInline, canRejectInline, canSetManualViews, SUBMISSION_WINDOW_LABEL } from "@/lib/clips/rules";
+import { analyticsGateState, canEnterPctInline, hasAnalyticsProof, canRejectInline, canSetManualViews, SUBMISSION_WINDOW_LABEL } from "@/lib/clips/rules";
 import type { ClipHistoryStatusFilter } from "@/lib/clips/service";
 import { AutoSubmitSelect } from "./auto-submit-select";
 import { DeleteClipButton } from "./delete-clip-button";
@@ -80,9 +80,12 @@ export function ClipHistoryBrowser({
   canReverseRejection = false,
   canMarkPaid = false,
   requireAnalyticsProof = true,
+  singleProof = false,
 }: {
   /** false = this campaign pays on views alone (see campaigns.require_analytics_proof). */
   requireAnalyticsProof?: boolean;
+  /** Base pay + CPM campaign: one analytics proof, so Pending rows need the % box next to Analytics Approve. */
+  singleProof?: boolean;
   campaignId: string;
   basePath: string;
   status: ClipHistoryStatusFilter;
@@ -273,9 +276,9 @@ export function ClipHistoryBrowser({
                       </Button>
                     </ActionForm>
                   )}
-                  {requireAnalyticsProof && canReview && canEnterPctInline(c) && (
+                  {requireAnalyticsProof && canReview && (canEnterPctInline(c) || (singleProof && c.status === "pending" && hasAnalyticsProof(c))) && (
                     <div className="mt-1.5">
-                      <PctForm campaignId={campaignId} clip={c} />
+                      <PctForm campaignId={campaignId} clip={c} placeholder={singleProof ? "Tier-1 audience %" : undefined} />
                     </div>
                   )}
                   {/* Same action as the dashboard review queue's Approve button (reviewClip re-checks roles,

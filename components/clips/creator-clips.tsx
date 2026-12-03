@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Callout, Card, SectionHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { attachProofAction, refreshViewsAction, submitClipAction } from "@/app/campaigns/clip-actions";
-import { analyticsGateState, hasAnalyticsProof, hasCpm, postEarnings, type PayoutType } from "@/lib/clips/rules";
+import { analyticsGateState, hasAnalyticsProof, hasCpm, usesSingleProof, postEarnings, type PayoutType } from "@/lib/clips/rules";
 import { BasePayCreatorLine, type BasePayTerms } from "./base-pay-line";
 import { ClipApprovedBadge, PostNumber, StatusBadge, Stats, money, type ClipRow } from "./clip-parts";
 import { ClipThumbLink } from "./clip-preview";
@@ -33,15 +33,16 @@ export function CreatorClips({
   requireAnalyticsProof?: boolean;
 }) {
   const paused = campaignStatus === "paused";
-  // The CPM proof steps exist only on a campaign that pays CPM; a base-pay-only post just needs its recording.
+  // The 7-day proof steps exist only on a campaign that pays CPM; a base-pay-only post has its own proof box.
   const cpmProof = requireAnalyticsProof && hasCpm(payoutType);
+  const singleProof = usesSingleProof({ payoutType, requireAnalyticsProof });
   const addHint = !basePay
     ? requireAnalyticsProof
       ? `Posts earn once they pass ${viewMinimum.toLocaleString()} views and are approved with analytics proof.`
       : `Posts earn once they pass ${viewMinimum.toLocaleString()} views and are approved. No analytics proof needed.`
     : payoutType === "base_pay"
       ? `Each approved post earns ${money(basePay.amount)} base pay when at least ${basePay.minTier1Pct}% of its audience is US, UK, Canada or Australia.`
-      : `Each approved post earns ${money(basePay.amount)} base pay (${basePay.minTier1Pct}%+ tier-1 audience), plus CPM on its views after 7 days.`;
+      : `Submit one analytics proof 7 days after your post goes live. It covers ${money(basePay.amount)} base pay (${basePay.minTier1Pct}%+ tier-1 audience) and CPM on your views.`;
   return (
     <>
       <Card>
@@ -109,8 +110,8 @@ export function CreatorClips({
                       </Callout>
                     )}
 
-                    {basePay && <BasePayCreatorLine campaignId={campaignId} clip={c} terms={basePay} />}
-                    {basePay && cpmProof && <p className="pt-1 text-sm font-semibold">CPM</p>}
+                    {basePay && <BasePayCreatorLine campaignId={campaignId} clip={c} terms={basePay} singleProof={singleProof} />}
+                    {singleProof && <p className="pt-1 text-sm font-semibold">Analytics proof</p>}
 
                     {!cpmProof ? null : hasAnalyticsProof(c) ? (
                       <div className="space-y-1.5">
@@ -158,6 +159,12 @@ export function CreatorClips({
                                 <li>Start recording your screen from the home screen of your phone or computer.</li>
                                 <li>Play this post for 2–3 seconds, then open its analytics.</li>
                                 <li>Show your full audience breakdown before you stop recording.</li>
+                                {basePay && (
+                                  <li>
+                                    Include the audience by country: base pay needs at least {basePay.minTier1Pct}% from the US, UK, Canada or
+                                    Australia.
+                                  </li>
+                                )}
                                 <li>Upload the video to YouTube (unlisted) or Google Drive, then paste the link below.</li>
                               </ol>
                               <p className="break-all pt-1 text-xs text-text-secondary">

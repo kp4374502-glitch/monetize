@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, validCampaign } from "./helpers";
-import { campaignCreators, campaignMods, campaigns, clips, users } from "../../drizzle/schema";
+import { campaignCreators, campaignMods, campaigns, clips, notifications, users } from "../../drizzle/schema";
 
 const holder = vi.hoisted(() => ({ db: undefined as unknown }));
 vi.mock("@/lib/db/client", () => ({
@@ -15,8 +15,9 @@ import * as basePay from "@/lib/clips/base-pay";
 process.env.SCRAPECREATORS_API_KEY = "test-key";
 
 /**
- * Base pay (Nov 2026): the Wayinvideo GTA6 model — $30 per approved post when tier-1 (US/UK/CA/AU) is at
- * least 30%, approved on an early recording, plus CPM on the 7-day recording; the post's total is the sum.
+ * Base pay: the Wayinvideo GTA6 model — $30 per approved post when tier-1 (US/UK/CA/AU) is at least 30%,
+ * plus CPM on its views; the post's total is the sum. Since Dec 2026 both come from ONE analytics proof
+ * (7 days after the post goes live) and ONE Analytics Approve; there is no separate early recording.
  */
 let db: Awaited<ReturnType<typeof createTestDb>>;
 let n = 0;
@@ -84,111 +85,115 @@ describe("campaign pay type", () => {
   });
 });
 
-describe("Base pay + CPM post (Wayinvideo)", () => {
-  it("full flow: recording -> Post Approve -> base pay $30 -> CPM on the 7-day proof -> total $42", async () => {
+describe("Base pay + CPM post (Wayinvideo): one analytics proof, one Analytics Approve", () => {
+  const ageToEightDays = (id: string, views: number) =>
+    db.update(clips).set({ postedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000), views }).where(eq(clips.id, id));
+  const row = async (id: string) => (await db.select().from(clips).where(eq(clips.id, id)))[0];
+  /** A post that's a week old, has its analytics proof, is Post Approved and has the tier-1 % saved. */
+  async function ready(campaignId: string, pct: number, views = 6000, creator = "c1") {
+    const { clip } = await submit(creator, campaignId, views);
+    await ageToEightDays(clip.id, views);
+    await svc.attachVideoProof(creator, campaignId, clip.id, proof);
+    await svc.clipApprove("owner", campaignId, clip.id);
+    await svc.setQualifyingAudiencePct("owner", campaignId, clip.id, pct);
+    return clip.id;
+  }
+
+  it("full flow: wait 7 days -> proof -> Post Approve -> % -> Analytics Approve gives base pay $30 + CPM $12", async () => {
     const c = await campaign("Wayin flow", wayin);
-    const { clip } = await submit("c1", c.id, 100); // only 100 views: no view minimum for base pay
-    expect(clip.status).toBe("awaiting_analytics"); // CPM still waits for the 7-day proof
+    const { clip } = await submit("c1", c.id, 6000);
+    expect(clip.status).toBe("awaiting_analytics");
+    // The early base pay recording and its separate review are gone.
+    await expect(basePay.attachBasePayProof("c1", c.id, clip.id, proof)).rejects.toThrow(/one analytics proof/);
+    await expect(basePay.reviewBasePay("owner", c.id, clip.id, 60)).rejects.toThrow(/one analytics proof/);
+    await expect(svc.attachVideoProof("c1", c.id, clip.id, proof)).rejects.toThrow(/7 days after the post went live/);
 
-    await basePay.attachBasePayProof("c1", c.id, clip.id, proof); // straight away, no 7-day wait
-    await expect(basePay.reviewBasePay("mod", c.id, clip.id, 34)).rejects.toThrow(/Post Approve this post first/);
+    await ageToEightDays(clip.id, 6000);
+    await svc.attachVideoProof("c1", c.id, clip.id, proof);
+    await expect(svc.reviewClip("mod", c.id, clip.id, { action: "approve" })).rejects.toThrow(/Post Approve this post first/);
     await svc.clipApprove("owner", c.id, clip.id);
-    const approved = await basePay.reviewBasePay("mod", c.id, clip.id, 34);
-    expect(approved).toMatchObject({ basePayStatus: "approved", basePayAmount: "30.00", basePayTier1Pct: "34.00", status: "awaiting_analytics" });
+    await expect(svc.reviewClip("mod", c.id, clip.id, { action: "approve" })).rejects.toThrow(/Enter the tier-1 %/);
 
-    // It's owed now: the queue's awaiting-payment list and the totals include it.
-    const queue = await svc.getReviewQueue("owner", c.id);
-    expect(queue.awaitingPayment.map((r) => r.clip.id)).toContain(clip.id);
-    expect((await svc.getClipHistory("owner", c.id)).totals).toMatchObject({ owed: "30.00", baseOwed: "30.00" });
-
-    // Day 7: CPM proof + % -> CPM earnings on top. $2 CPM ceiling at 50%+ of the divisor, 6,000 views -> $12.
-    await db.update(clips).set({ status: "pending", videoProofUrl: proof, views: 6000 }).where(eq(clips.id, clip.id));
     await svc.setQualifyingAudiencePct("mod", c.id, clip.id, 60);
+    expect(await row(clip.id)).toMatchObject({ basePayStatus: null }); // saving the % alone decides nothing
     await svc.reviewClip("mod", c.id, clip.id, { action: "approve" });
-    const totals = (await svc.getClipHistory("owner", c.id)).totals;
-    expect(totals).toMatchObject({ owed: "42.00", baseOwed: "30.00" });
-    const roster = await svc.getCreatorRoster("owner", c.id);
-    expect(roster.find((r) => r.userId === "c1")).toMatchObject({ earned: "42.00", owed: "42.00" });
+    expect(await row(clip.id)).toMatchObject({ status: "approved", payout: "12.00", basePayStatus: "approved", basePayAmount: "30.00", basePayTier1Pct: "60.00" });
+    expect((await svc.getClipHistory("owner", c.id)).totals).toMatchObject({ owed: "42.00", baseOwed: "30.00" });
+    expect((await svc.getCreatorRoster("owner", c.id)).find((r) => r.userId === "c1")).toMatchObject({ earned: "42.00", owed: "42.00" });
+    const notes = await db.select().from(notifications).where(eq(notifications.clipId, clip.id));
+    expect(notes.map((n) => n.message)).toContain("Your post's analytics were approved. Base pay $30.00 added.");
   });
 
-  it("below the tier-1 minimum, base pay is refused but the post can still earn CPM", async () => {
+  it("below the tier-1 minimum, base pay is refused but CPM is still earned; correcting the % re-decides it", async () => {
     const c = await campaign("Wayin low", wayin);
-    const { clip } = await submit("c1", c.id);
-    await basePay.attachBasePayProof("c1", c.id, clip.id, proof);
-    await svc.clipApprove("owner", c.id, clip.id);
-    const r = await basePay.reviewBasePay("mod", c.id, clip.id, 29.99);
-    expect(r).toMatchObject({ basePayStatus: "rejected", basePayAmount: null, status: "awaiting_analytics" });
-    expect(r.basePayRejectionReason).toMatch(/29\.99%, below the 30% needed/);
-    expect(await basePay.reviewBasePay("owner", c.id, clip.id, 30)).toMatchObject({ basePayStatus: "approved" }); // exactly 30% qualifies
+    const id = await ready(c.id, 29.99);
+    await svc.reviewClip("mod", c.id, id, { action: "approve" });
+    const low = await row(id);
+    expect(low).toMatchObject({ status: "approved", basePayStatus: "rejected", basePayAmount: null });
+    expect(low.basePayRejectionReason).toMatch(/29\.99%, below the 30% needed/);
+    expect(Number(low.payout)).toBeGreaterThan(0);
+    const fixed = await svc.setQualifyingAudiencePct("owner", c.id, id, 30); // exactly 30% qualifies
+    expect(fixed).toMatchObject({ basePayStatus: "approved", basePayAmount: "30.00" });
   });
 
   it("Max pay per post ($300) caps only the CPM line; base pay is never cut", async () => {
     const c = await campaign("Wayin cap", wayin);
-    const { clip } = await submit("c1", c.id);
-    await basePay.attachBasePayProof("c1", c.id, clip.id, proof);
-    await svc.clipApprove("owner", c.id, clip.id);
-    await basePay.reviewBasePay("mod", c.id, clip.id, 50);
-    await db.update(clips).set({ status: "pending", videoProofUrl: proof, views: 1_000_000 }).where(eq(clips.id, clip.id));
-    const priced = await svc.setQualifyingAudiencePct("mod", c.id, clip.id, 100);
-    expect(priced.payout).toBe("300.00"); // $2,000 earned, capped at $300
-    await svc.reviewClip("mod", c.id, clip.id, { action: "approve" });
+    const id = await ready(c.id, 100, 1_000_000);
+    expect((await row(id)).payout).toBe("300.00");
+    await svc.reviewClip("mod", c.id, id, { action: "approve" });
     expect((await svc.getClipHistory("owner", c.id)).totals.owed).toBe("330.00");
   });
 
-  it("base pay and CPM are marked paid separately, Owner/Admin only, each counted in the budget once", async () => {
+  it("rejecting withdraws unpaid base pay, and an Admin/Owner reversal restores it", async () => {
+    const c = await campaign("Wayin reject", wayin);
+    const id = await ready(c.id, 40);
+    await svc.reviewClip("mod", c.id, id, { action: "approve" });
+    await svc.reviewClip("owner", c.id, id, { action: "reject", reason: "Reused video" });
+    expect(await row(id)).toMatchObject({ status: "rejected", basePayStatus: "rejected", basePayAmount: null, basePayRejectionReason: "Post rejected: Reused video" });
+    expect((await svc.getClipHistory("owner", c.id)).totals.owed).toBe("0.00");
+    await expect(svc.reviewClip("mod", c.id, id, { action: "approve" })).rejects.toThrow(/only an Admin or Owner/);
+    await svc.reviewClip("owner", c.id, id, { action: "approve" });
+    expect(await row(id)).toMatchObject({ status: "approved", basePayStatus: "approved", basePayAmount: "30.00" });
+  });
+
+  it("base pay and CPM are marked paid separately, Owner/Admin only; paid base pay is never taken back", async () => {
     const c = await campaign("Wayin pay", wayin);
-    const { clip } = await submit("c1", c.id);
-    await basePay.attachBasePayProof("c1", c.id, clip.id, proof);
-    await svc.clipApprove("owner", c.id, clip.id);
-    await basePay.reviewBasePay("mod", c.id, clip.id, 40);
-    await expect(basePay.markBasePayPaid("mod", c.id, clip.id)).rejects.toThrow(/Access denied/);
-    await basePay.markBasePayPaid("owner", c.id, clip.id);
-    await expect(basePay.markBasePayPaid("owner", c.id, clip.id)).rejects.toThrow(/already marked paid/);
-    const [after] = await db.select().from(campaigns).where(eq(campaigns.id, c.id));
-    expect(after.budgetSpent).toBe("30.00");
-    expect((await svc.getClipHistory("owner", c.id)).totals).toMatchObject({ paid: "30.00", basePaid: "30.00", owed: "0.00" });
-    // Paid base pay is frozen.
-    await expect(basePay.reviewBasePay("owner", c.id, clip.id, 10)).rejects.toThrow(/already been paid/);
-    // The payouts page lists it no more; the paid total includes it.
-    const overview = await svc.getPayoutsOverview("owner");
-    expect(overview.rows.map((r) => r.clip.id)).not.toContain(clip.id);
-    expect(overview.paidAllTime).toBeGreaterThanOrEqual(30);
+    const id = await ready(c.id, 40);
+    await svc.reviewClip("mod", c.id, id, { action: "approve" });
+    await expect(basePay.markBasePayPaid("mod", c.id, id)).rejects.toThrow(/Access denied/);
+    await basePay.markBasePayPaid("owner", c.id, id);
+    await expect(basePay.markBasePayPaid("owner", c.id, id)).rejects.toThrow(/already marked paid/);
+    expect((await db.select().from(campaigns).where(eq(campaigns.id, c.id)))[0].budgetSpent).toBe("30.00");
+    await svc.setQualifyingAudiencePct("owner", c.id, id, 5);
+    expect(await row(id)).toMatchObject({ basePayStatus: "approved", basePayPaidStatus: "paid" });
+    await svc.reviewClip("owner", c.id, id, { action: "reject", reason: "x" });
+    expect(await row(id)).toMatchObject({ status: "rejected", basePayStatus: "approved", basePayAmount: "30.00", basePayPaidStatus: "paid" });
   });
 
-  it("guards: no recording, own post, other campaigns, a Mod overriding another reviewer", async () => {
+  it("refuses an approval whose base pay + CPM would exceed the budget, changing nothing", async () => {
+    const c = await campaign("Wayin budget", { ...wayin, totalBudget: 35 });
+    const id = await ready(c.id, 60); // CPM $12 fits, $12 + $30 does not
+    await expect(svc.reviewClip("owner", c.id, id, { action: "approve" })).rejects.toThrow(/exceed the campaign's total budget/);
+    expect(await row(id)).toMatchObject({ status: "pending", basePayStatus: null });
+  });
+
+  it("guards: other campaigns and a Mod's own post", async () => {
     const c = await campaign("Wayin guards", wayin);
-    const { clip } = await submit("c1", c.id);
-    await svc.clipApprove("owner", c.id, clip.id);
-    await expect(basePay.reviewBasePay("mod", c.id, clip.id, 40)).rejects.toThrow(/hasn't attached a base pay recording/);
-    await expect(basePay.attachBasePayProof("mod", c.id, clip.id, proof)).rejects.toThrow(/Post not found/); // not their post
-    await expect(basePay.attachBasePayProof("c1", c.id, clip.id, "https://example.com/x")).rejects.toThrow(/YouTube \(unlisted\) or Google Drive/);
-    await basePay.attachBasePayProof("c1", c.id, clip.id, proof);
     const other = await campaign("Other tenant", wayin);
-    await expect(basePay.reviewBasePay("mod", other.id, clip.id, 40)).rejects.toThrow(/Post not found/);
-    await basePay.reviewBasePay("owner", c.id, clip.id, 20); // owner refuses
-    await expect(basePay.reviewBasePay("mod", c.id, clip.id, 40)).rejects.toThrow(/only an Admin or Owner can change/);
-    const { clip: own } = await submit("mod", c.id);
-    await basePay.attachBasePayProof("mod", c.id, own.id, proof);
-    await svc.clipApprove("owner", c.id, own.id);
-    await expect(basePay.reviewBasePay("mod", c.id, own.id, 40)).rejects.toThrow(/your own post/);
+    const id = await ready(c.id, 40);
+    await expect(svc.reviewClip("mod", other.id, id, { action: "approve" })).rejects.toThrow(/Post not found/);
+    const own = await ready(c.id, 40, 6000, "mod");
+    await expect(svc.reviewClip("mod", c.id, own, { action: "approve" })).rejects.toThrow(/your own post/);
   });
 
-  it("a refused recording can be replaced and goes back for review", async () => {
-    const c = await campaign("Wayin retry", wayin);
-    const { clip } = await submit("c1", c.id);
-    await basePay.attachBasePayProof("c1", c.id, clip.id, proof);
-    await svc.clipApprove("owner", c.id, clip.id);
-    await basePay.reviewBasePay("mod", c.id, clip.id, 10);
-    const again = await basePay.attachBasePayProof("c1", c.id, clip.id, "https://drive.google.com/file/d/abc/view");
-    expect(again).toMatchObject({ basePayStatus: null, basePayTier1Pct: null });
-    await basePay.reviewBasePay("mod", c.id, clip.id, 45);
-    await expect(basePay.attachBasePayProof("c1", c.id, clip.id, proof)).rejects.toThrow(/already approved/);
-  });
-
-  it("a CPM-only campaign has no base pay", async () => {
+  it("a CPM-only campaign has no base pay, and its approval rules are unchanged", async () => {
     const c = await campaign("CPM only", { payoutType: "cpm" });
     const { clip } = await submit("c1", c.id);
     await expect(basePay.attachBasePayProof("c1", c.id, clip.id, proof)).rejects.toThrow(/doesn't pay base pay/);
+    await ageToEightDays(clip.id, 6000);
+    await svc.attachVideoProof("c1", c.id, clip.id, proof);
+    await svc.reviewClip("mod", c.id, clip.id, { action: "approve" }); // no Post Approve or % needed, as before
+    expect(await row(clip.id)).toMatchObject({ status: "approved", basePayStatus: null, basePayAmount: null });
   });
 });
 

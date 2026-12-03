@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { usesSingleProof } from "@/lib/clips/rules";
 import { requireUserId } from "@/lib/auth/ensure-user";
 import { getCampaignForUser, getRoleForCampaign } from "@/lib/auth/roles";
 import { getCampaignCreator, getMyClipHistory, getReviewerClipHistory, type ClipHistoryStatusFilter } from "@/lib/clips/service";
@@ -84,6 +85,7 @@ export default async function ClipHistoryPage({
         canReverseRejection={role === "owner" || role === "admin"}
         canMarkPaid={role === "owner" || role === "admin"}
         requireAnalyticsProof={campaign.requireAnalyticsProof}
+        singleProof={usesSingleProof(campaign)}
       />
     </main>
   );
