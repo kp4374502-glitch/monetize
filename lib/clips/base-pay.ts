@@ -5,7 +5,7 @@ import { campaigns, clipReviewEvents, clips } from "../../drizzle/schema";
 import { requireRole } from "../auth/roles";
 import { notify } from "../notifications";
 import { isValidProofUrl } from "./url";
-import { basePayDecision, hasBasePay, roleCanMarkPaid, roleCanOverride, wouldExceedBudget } from "./rules";
+import { basePayDecision, hasBasePay, roleCanMarkPaid, roleCanOverride, usesSingleProof, wouldExceedBudget } from "./rules";
 
 /**
  * Base pay — the fixed per-post amount on campaigns whose payout_type is "base_pay" or "base_pay_cpm"
@@ -13,17 +13,22 @@ import { basePayDecision, hasBasePay, roleCanMarkPaid, roleCanOverride, wouldExc
  * paid state; the CPM flow (attachVideoProof / setQualifyingAudiencePct / reviewClip / markPaid) is
  * untouched by anything here. Every query filters by campaign_id (CLAUDE.md).
  *
- * Flow: creator submits the post -> Post Approve (Admin/Owner) -> creator attaches a base-pay screen
- * recording (any time; no 7-day wait, no view minimum) -> a Mod/CPE/Admin/Owner enters the tier-1 %
- * and approves: at/above the campaign's minimum the campaign's base pay (snapshotted) is credited;
- * below it, base pay is refused for that post. On a base-pay-only campaign the post itself is then
- * approved/rejected too, since base pay is all it can earn.
+ * Base pay + CPM campaigns (usesSingleProof) have NO separate base pay recording or review: the one
+ * analytics proof and "Analytics Approve" decide base pay too, from the tier-1 % the reviewer saves
+ * (decideBasePayFromAnalytics, called by lib/clips/service.ts).
+ *
+ * Base-pay-only campaigns: creator submits the post -> Post Approve (Admin/Owner) -> creator attaches
+ * the analytics proof (any time; no 7-day wait, no view minimum) -> a Mod/CPE/Admin/Owner enters the
+ * tier-1 % and approves: at/above the campaign's minimum the base pay (snapshotted) is credited and the
+ * post is approved; below it the post is rejected, since base pay is all it can earn.
  */
 
 type Campaign = typeof campaigns.$inferSelect;
 type Clip = typeof clips.$inferSelect;
 
 const NOT_BASE_PAY = "This campaign doesn't pay base pay.";
+const SINGLE_PROOF =
+  "This campaign uses one analytics proof: it's submitted 7 days after the post goes live and approved with Analytics Approve.";
 
 async function loadCampaign(campaignId: string): Promise<Campaign> {
   const [c] = await db.select().from(campaigns).where(eq(campaigns.id, campaignId)).limit(1);
@@ -44,7 +49,7 @@ async function loadClip(campaignId: string, clipId: string): Promise<Clip> {
 const proofSchema = z
   .string()
   .trim()
-  .refine(isValidProofUrl, "The base pay recording must be a YouTube (unlisted) or Google Drive link.");
+  .refine(isValidProofUrl, "The analytics proof must be a YouTube (unlisted) or Google Drive link.");
 
 /**
  * Creator-only, own posts: attach (or replace) the base-pay screen recording. Allowed straight after
@@ -61,6 +66,7 @@ export async function attachBasePayProof(actorId: string, campaignId: string, cl
   if (!clip) throw new Error("Post not found.");
   const campaign = await loadCampaign(campaignId);
   if (!hasBasePay(campaign.payoutType)) throw new Error(NOT_BASE_PAY);
+  if (usesSingleProof(campaign)) throw new Error(SINGLE_PROOF);
   if (clip.basePayStatus === "approved") throw new Error("Base pay on this post is already approved.");
   if (clip.status === "rejected" && campaign.payoutType === "base_pay") throw new Error("This post was rejected.");
 
@@ -80,7 +86,7 @@ export async function attachBasePayProof(actorId: string, campaignId: string, cl
 const tier1Schema = z.coerce.number({ error: "Enter the tier-1 %" }).min(0, "Must be 0–100").max(100, "Must be 0–100");
 
 /**
- * "Analytics Approve (Base pay)": Mod/CPE/Admin/Owner enters the tier-1 % read off the recording.
+ * Base-pay-only "Analytics Approve": Mod/CPE/Admin/Owner enters the tier-1 % read off the analytics proof.
  * >= the campaign's minimum -> approved for the campaign's base pay (snapshotted on the post);
  * below it -> base pay refused with the reason. Needs the recording and Post Approve first. Can be
  * re-entered until paid; a Mod can't overwrite another reviewer's call (Admin/Owner can).
@@ -92,8 +98,9 @@ export async function reviewBasePay(actorId: string, campaignId: string, clipId:
   if (role === "mod" && clip.creatorUserId === actorId) throw new Error("Access denied: you can't review your own post.");
   const campaign = await loadCampaign(campaignId);
   if (!hasBasePay(campaign.payoutType)) throw new Error(NOT_BASE_PAY);
+  if (usesSingleProof(campaign)) throw new Error(SINGLE_PROOF);
   if (clip.basePayPaidStatus === "paid") throw new Error("Base pay on this post has already been paid.");
-  if (!clip.basePayProofUrl) throw new Error("The creator hasn't attached a base pay recording yet.");
+  if (!clip.basePayProofUrl) throw new Error("The creator hasn't attached the analytics proof yet.");
   if (!clip.clipApproved) throw new Error("Post Approve this post first, then approve its base pay.");
   if (clip.basePayStatus !== null && !roleCanOverride(role, actorId, clip.basePayReviewedBy)) {
     throw new Error("Access denied: only an Admin or Owner can change another reviewer's base pay decision.");
@@ -140,6 +147,65 @@ export async function reviewBasePay(actorId: string, campaignId: string, clipId:
     });
     return row;
   });
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** What base pay would be added to the post if it were decided at this tier-1 % now (0 if none, or already credited). */
+export function basePayToAdd(clip: Clip, campaign: Campaign, tier1Pct: number): number {
+  if (clip.basePayPaidStatus === "paid" || clip.basePayStatus === "approved") return 0;
+  return basePayDecision(tier1Pct, Number(campaign.basePayMinTier1Pct ?? 0)).approved ? Number(campaign.basePayAmount ?? 0) : 0;
+}
+
+/**
+ * The base pay half of "Analytics Approve" on a single-proof campaign: decides from the tier-1 % saved
+ * off the one analytics proof, writes the post's base pay columns and the audit event, and returns the
+ * sentence for the creator's notification. Base pay already PAID is never touched. The caller has
+ * checked the reviewer's role, Post Approve and the budget.
+ */
+export async function decideBasePayFromAnalytics(
+  tx: Tx,
+  { actorId, clip, campaign, tier1Pct }: { actorId: string; clip: Clip; campaign: Campaign; tier1Pct: number },
+): Promise<string> {
+  if (clip.basePayPaidStatus === "paid") return "";
+  const amount = Number(campaign.basePayAmount ?? 0);
+  const decision = basePayDecision(tier1Pct, Number(campaign.basePayMinTier1Pct ?? 0));
+  if (decision.approved && amount <= 0) throw new Error("This campaign's base pay amount isn't set.");
+  // A post already credited keeps the amount snapshotted then, even if the campaign's amount changed since.
+  const credited = clip.basePayStatus === "approved" && clip.basePayAmount ? clip.basePayAmount : amount.toFixed(2);
+
+  await tx.insert(clipReviewEvents).values({
+    clipId: clip.id,
+    actorUserId: actorId,
+    action: decision.approved ? "base_pay_approve" : "base_pay_reject",
+    reason: decision.approved ? `Tier-1 ${tier1Pct}%` : decision.reason,
+  });
+  await tx
+    .update(clips)
+    .set({
+      basePayTier1Pct: String(tier1Pct),
+      basePayStatus: decision.approved ? "approved" : "rejected",
+      basePayAmount: decision.approved ? credited : null,
+      basePayRejectionReason: decision.approved ? null : decision.reason,
+      basePayReviewedBy: actorId,
+      basePayReviewedAt: new Date(),
+    })
+    .where(and(eq(clips.id, clip.id), eq(clips.campaignId, campaign.id)));
+  return decision.approved ? `Base pay $${Number(credited).toFixed(2)} added.` : `Base pay not approved: ${decision.reason}`;
+}
+
+/** Rejecting a post on a single-proof campaign also takes back its unpaid base pay: there's one decision now. */
+export async function withdrawBasePayOnReject(
+  tx: Tx,
+  { actorId, clip, campaignId, reason }: { actorId: string; clip: Clip; campaignId: string; reason: string },
+) {
+  if (clip.basePayPaidStatus === "paid") return;
+  const why = `Post rejected: ${reason}`;
+  await tx.insert(clipReviewEvents).values({ clipId: clip.id, actorUserId: actorId, action: "base_pay_reject", reason: why });
+  await tx
+    .update(clips)
+    .set({ basePayStatus: "rejected", basePayAmount: null, basePayRejectionReason: why, basePayReviewedBy: actorId, basePayReviewedAt: new Date() })
+    .where(and(eq(clips.id, clip.id), eq(clips.campaignId, campaignId)));
 }
 
 /** Owner/Admin: mark one post's approved base pay as paid. Counts against the campaign budget atomically. */

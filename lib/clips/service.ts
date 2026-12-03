@@ -22,14 +22,16 @@ import {
   roleCanMarkPaid,
   roleCanOverride,
   startOfUtcDay,
+  usesSingleProof,
   wouldExceedBudget,
 } from "./rules";
+import { basePayToAdd, decideBasePayFromAnalytics, withdrawBasePayOnReject } from "./base-pay";
 
 const OWN_DUPLICATE_MESSAGE = "You've already submitted this link to this campaign.";
 // Deliberately never says WHICH creator: creators must not see each other's activity.
 const OTHER_DUPLICATE_MESSAGE = "This link has already been submitted to this campaign by another creator and can't be added again.";
 const BASE_PAY_ONLY_MESSAGE =
-  "This campaign pays base pay only — use Analytics Approve (Base pay) with the creator's base pay recording.";
+  "This campaign pays base pay only — use Analytics Approve with the creator's analytics proof.";
 // Base pay money, summed in SQL next to the CPM payout everywhere totals are shown (see lib/clips/base-pay.ts).
 const BASE_PAID_SUM = sql<string>`coalesce(sum(${clips.basePayAmount}) filter (where ${clips.basePayPaidStatus} = 'paid'), 0)`;
 const BASE_OWED_SUM = sql<string>`coalesce(sum(${clips.basePayAmount}) filter (where ${clips.basePayStatus} = 'approved' and ${clips.basePayPaidStatus} = 'unpaid' and ${clips.deletedAt} is null), 0)`;
@@ -195,7 +197,7 @@ export async function submitClip(
         // Task 5 Part 3: every new clip starts gated, regardless of how old the post already is —
         // only attachVideoProof (once the 7-day gate actually clears) moves it into "pending".
         // A campaign that doesn't collect analytics has no gate: straight into the review queue.
-        // A base-pay-only campaign has no CPM analytics either: its only proof is the base pay recording.
+        // A base-pay-only campaign has no CPM analytics either: its only proof goes through base-pay.ts.
         status: campaign.requireAnalyticsProof && campaign.payoutType !== "base_pay" ? "awaiting_analytics" : "pending",
         postedAt: meta.ok ? meta.data.postedAt : null,
         // All-null for a proof-gated campaign (nothing earns until proof + %), so identical to the column
@@ -549,7 +551,8 @@ export async function reviewClip(actorId: string, campaignId: string, clipId: st
   const [last] = await db
     .select({ actorUserId: clipReviewEvents.actorUserId })
     .from(clipReviewEvents)
-    .where(eq(clipReviewEvents.clipId, clipId))
+    // Only a real decision can be "overridden": an Admin Post Approving (or confirming the date) isn't one.
+    .where(and(eq(clipReviewEvents.clipId, clipId), inArray(clipReviewEvents.action, ["approve", "reject"])))
     .orderBy(desc(clipReviewEvents.createdAt))
     .limit(1);
   if (!roleCanOverride(role, actorId, last?.actorUserId ?? null)) {
@@ -565,7 +568,15 @@ export async function reviewClip(actorId: string, campaignId: string, clipId: st
     if (campaign.requireAnalyticsProof && !hasAnalyticsProof(clip)) {
       throw new Error("Analytics proof is missing — attach it before Analytics Approving.");
     }
-    if (wouldExceedBudget(campaign.budgetSpent, clip.payout ?? 0, campaign.totalBudget)) {
+    // One Analytics Approve decides base pay too, so it needs what base pay needs: Post Approve and the %.
+    if (usesSingleProof(campaign)) {
+      if (!clip.clipApproved) throw new Error("Post Approve this post first, then Analytics Approve it.");
+      if (clip.qualifyingAudiencePct === null) {
+        throw new Error("Enter the tier-1 % from the analytics proof and click Save % before Analytics Approving.");
+      }
+    }
+    const basePayAdded = usesSingleProof(campaign) ? basePayToAdd(clip, campaign, Number(clip.qualifyingAudiencePct)) : 0;
+    if (wouldExceedBudget(campaign.budgetSpent, Number(clip.payout ?? 0) + basePayAdded, campaign.totalBudget)) {
       throw new Error("This post's payout would exceed the campaign's total budget.");
     }
   }
@@ -584,6 +595,14 @@ export async function reviewClip(actorId: string, campaignId: string, clipId: st
         rejectionReason: decision.action === "reject" ? decision.reason : null,
       })
       .where(and(eq(clips.id, clipId), eq(clips.campaignId, campaignId)));
+    let basePayNote = "";
+    if (usesSingleProof(campaign)) {
+      if (decision.action === "approve") {
+        basePayNote = await decideBasePayFromAnalytics(tx, { actorId, clip, campaign, tier1Pct: Number(clip.qualifyingAudiencePct) });
+      } else {
+        await withdrawBasePayOnReject(tx, { actorId, clip, campaignId, reason: decision.reason });
+      }
+    }
     await notify(tx, {
       userId: clip.creatorUserId,
       campaignId,
@@ -592,7 +611,7 @@ export async function reviewClip(actorId: string, campaignId: string, clipId: st
       message:
         decision.action === "approve"
           ? campaign.requireAnalyticsProof
-            ? "Your post's analytics were approved."
+            ? `Your post's analytics were approved.${basePayNote ? ` ${basePayNote}` : ""}`
             : "Your post was approved."
           : `Your post was rejected: ${decision.reason}`,
     });
@@ -676,12 +695,25 @@ export async function setQualifyingAudiencePct(actorId: string, campaignId: stri
   }
 
   const next = { ...clip, qualifyingAudiencePct: String(pct) };
-  const [row] = await db
-    .update(clips)
-    .set({ qualifyingAudiencePct: String(pct), qualifyingPctSetBy: actorId, ...economicsColumns(next, campaign) })
-    .where(and(eq(clips.id, clipId), eq(clips.campaignId, campaignId)))
-    .returning();
-  return row;
+  // Correcting the % on a post that's already Analytics Approved re-decides its (unpaid) base pay too.
+  const redecide = usesSingleProof(campaign) && clip.status === "approved" && clip.clipApproved && clip.basePayPaidStatus !== "paid";
+  if (redecide) {
+    const added = basePayToAdd(clip, campaign, pct);
+    if (added > 0 && wouldExceedBudget(campaign.budgetSpent, added, campaign.totalBudget)) {
+      throw new Error("This base pay would exceed the campaign's total budget.");
+    }
+  }
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(clips)
+      .set({ qualifyingAudiencePct: String(pct), qualifyingPctSetBy: actorId, ...economicsColumns(next, campaign) })
+      .where(and(eq(clips.id, clipId), eq(clips.campaignId, campaignId)))
+      .returning();
+    if (!redecide) return row;
+    await decideBasePayFromAnalytics(tx, { actorId, clip, campaign, tier1Pct: pct });
+    const [fresh] = await tx.select().from(clips).where(and(eq(clips.id, clipId), eq(clips.campaignId, campaignId)));
+    return fresh;
+  });
 }
 
 // A blank submission clears the override (reverts to the automatic number); otherwise a whole,

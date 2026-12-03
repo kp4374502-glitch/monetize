@@ -235,8 +235,9 @@ export function analyticsGateState(
 // Base pay (Nov 2026). A campaign's payout_type decides which earning lines a post has:
 //   cpm          — the CPM formula above only (every campaign before this existed)
 //   base_pay     — a fixed amount per approved post; views are tracked but never change earnings
-//   base_pay_cpm — both, approved separately: base pay on an early screen recording (no 7-day wait,
-//                  no view minimum), CPM on the usual 7-day recording. The post's total is the sum.
+//   base_pay_cpm — both, from ONE analytics proof (submitted 7 days after the post goes live) and ONE
+//                  "Analytics Approve" (Dec 2026; the separate early base pay recording is gone). Base
+//                  pay has no view minimum; CPM does. They're still paid separately; total = the sum.
 // Max Pay Per Post caps the CPM line only; base pay is never cut by it.
 // ---------------------------------------------------------------------------------------------
 
@@ -244,6 +245,13 @@ export type PayoutType = "cpm" | "base_pay" | "base_pay_cpm";
 
 export const hasBasePay = (t: PayoutType) => t === "base_pay" || t === "base_pay_cpm";
 export const hasCpm = (t: PayoutType) => t === "cpm" || t === "base_pay_cpm";
+
+/**
+ * Base pay + CPM on a proof-gated campaign: the one analytics proof and the one Analytics Approve
+ * decide both earning lines. (Base-pay-only campaigns keep their own recording: see base-pay.ts.)
+ */
+export const usesSingleProof = (c: { payoutType: PayoutType; requireAnalyticsProof: boolean }) =>
+  c.payoutType === "base_pay_cpm" && c.requireAnalyticsProof;
 
 export const PAYOUT_TYPE_LABELS: Record<PayoutType, string> = {
   cpm: "CPM only",

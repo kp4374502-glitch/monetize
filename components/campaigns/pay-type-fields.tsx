@@ -9,7 +9,7 @@ const HINTS: Record<PayoutType, string> = {
   cpm: "Posts earn on views: CPM × views, after Post Approve and Analytics Approve.",
   base_pay: "Each approved post earns a fixed amount. Views are still tracked but don't change earnings.",
   base_pay_cpm:
-    "Each post can earn both: fixed base pay (approved on an early screen recording) plus CPM on its views (approved on the 7-day recording).",
+    "Each post can earn both: fixed base pay plus CPM on its views, approved together from one analytics proof submitted 7 days after the post goes live.",
 };
 
 /**

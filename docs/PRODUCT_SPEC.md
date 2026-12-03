@@ -273,6 +273,23 @@ An Admin or Mod reads the proof and manually enters the **Qualifying Audience %*
 
 If a creator never submits the analytics proof once unlocked, there's no automatic rejection or expiry — the clip just stays blocked, and the assigned reviewer gets an in-app notification reminding them to chase it up (this older per-campaign reminder is separate from the unlock notification above, and no longer fires for a clip still gated — it would always be a false alarm, since a gated clip can't have proof yet by construction).
 
+## Base pay + CPM: one analytics proof
+
+On a campaign that pays **Base pay + CPM** (e.g. Wayinvideo GTA6: $30 per post when at least 30% of the audience is US/UK/Canada/Australia, plus $2 CPM), a post needs **one** analytics proof, not two:
+
+1. The creator submits the post. It waits ("Awaiting analytics") until **7 days after the post went live**.
+2. The creator attaches **one** screen recording (YouTube unlisted / Drive) of the post's analytics, including the audience by country.
+3. An Admin/Owner **Post Approves** the content.
+4. A Mod/CPE/Admin/Owner reads the tier-1 % (US, UK, Canada, Australia) off the recording, saves it, and clicks **Analytics Approve**. That one click decides both lines: base pay is credited when the % meets the campaign's minimum (otherwise refused with the reason), and CPM is priced on the views.
+5. Owner/Admin mark base pay and CPM paid separately, as before.
+
+- Correcting the % on an already approved post re-decides its base pay (unless that base pay is already paid).
+- Rejecting the post also withdraws its unpaid base pay. Paid base pay is never taken back. An Admin/Owner reversing a rejection restores it.
+- The approval is refused if base pay + CPM together would exceed the campaign's Total Budget.
+- Base pay still has no view minimum; CPM keeps the campaign's.
+- A **Base pay only** campaign is unchanged: one proof box on the post, no 7-day wait, Analytics Approve decides the post.
+- Posts that already had an early base pay recording keep it on record; it is no longer asked for or reviewed separately.
+
 ## Two-step approval: Post Approved vs. Analytics Approved
 
 Solves a retention problem: creators were dropping off while waiting the full 7-day analytics cycle for their only feedback signal. **Post Approved** gives them fast content-validity feedback without touching payout at all.

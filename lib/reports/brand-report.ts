@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../db/client";
 import { campaigns, clips } from "../../drizzle/schema";
-import { computeEconomics, effectiveViews, hasAnalyticsProof } from "../clips/rules";
+import { computeEconomics, effectiveViews, hasAnalyticsProof, usesSingleProof } from "../clips/rules";
 
 /**
  * Brand report (Dec 2026): a live, read-only data feed for ONE campaign that a Google Sheet pulls with
@@ -18,7 +18,7 @@ import { computeEconomics, effectiveViews, hasAnalyticsProof } from "../clips/ru
  *    brandRate / the campaign's Base Rate. So brand CPM = creator CPM x (4 / 2), cap $300 -> $600.
  *  - Base pay at the real amount (same for brand and creators).
  *  - NO creator identity: post # and link only, same rule as the in-app Brand view.
- *  - One analytics proof column: the CPM (7-day) recording. The base pay recording isn't shown.
+ *  - One analytics proof column: the 7-day analytics proof (which also decides base pay).
  */
 
 export type BrandReportSheet = "posts" | "summary" | "daily";
@@ -104,7 +104,14 @@ export async function buildBrandReport(campaignId: string, brandRate: number) {
       views: effectiveViews(c),
       likes: c.likes,
       postApproved: c.clipApproved,
-      basePayStatus: c.basePayStatus === "approved" ? "Approved" : c.basePayStatus === "rejected" ? "Not approved" : c.basePayProofUrl ? "In review" : "Waiting",
+      basePayStatus:
+        c.basePayStatus === "approved"
+          ? "Approved"
+          : c.basePayStatus === "rejected"
+            ? "Not approved"
+            : (usesSingleProof(campaign) ? hasAnalyticsProof(c) : Boolean(c.basePayProofUrl))
+              ? "In review"
+              : "Waiting",
       basePayTier1Pct: c.basePayTier1Pct === null ? null : Number(c.basePayTier1Pct),
       basePay,
       basePayPaid: c.basePayPaidStatus === "paid",

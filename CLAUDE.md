@@ -55,10 +55,12 @@ worked example are in docs/PRODUCT_SPEC.md → "Payout formula".
 
 **Pay types (`campaigns.payout_type`, Nov 2026):** `cpm` (the formula above), `base_pay` (a fixed
 `base_pay_amount` per approved post; views tracked but never change earnings) or `base_pay_cpm` (both on the
-same post, e.g. Wayinvideo GTA6: $30 + $2 CPM). Base pay is its own line on the clip (`clips.base_pay_*`): the
-creator attaches an early screen recording (no 7-day wait, no view minimum), and after Post Approve a
-Mod/CPE/Admin/Owner enters the tier-1 (US/UK/CA/AU) % — at or above `base_pay_min_tier1_pct` the amount is
-snapshotted onto the post, below it base pay is refused (CPM can still be earned). Max Pay Per Post caps the CPM
+same post, e.g. Wayinvideo GTA6: $30 + $2 CPM). Base pay is its own line on the clip (`clips.base_pay_*`).
+**Base pay + CPM uses ONE analytics proof (Dec 2026):** the usual 7-day video link, then Post Approve, then the
+reviewer saves the tier-1 (US/UK/CA/AU) % and clicks Analytics Approve, which decides BOTH lines — at or above
+`base_pay_min_tier1_pct` the base pay amount is snapshotted onto the post, below it base pay is refused (CPM is
+still earned). There is no separate early base pay recording (`usesSingleProof`). Rejecting the post withdraws
+unpaid base pay; paid base pay is never taken back. A base-pay-only campaign keeps its own proof box (no 7-day wait). Max Pay Per Post caps the CPM
 line only. Base pay and CPM are marked paid separately (Owner/Admin), both count against Total Budget. A post's
 total = approved base pay + approved CPM payout. See lib/clips/base-pay.ts and lib/clips/rules.ts.
 

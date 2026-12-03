@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Callout, Card, SectionHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { clipApproveAction, markPaidAction, reviewAction } from "@/app/campaigns/clip-actions";
-import { canRejectInline, canSetManualViews, hasCpm, postEarnings, type PayoutType } from "@/lib/clips/rules";
+import { canRejectInline, canSetManualViews, hasCpm, usesSingleProof, postEarnings, type PayoutType } from "@/lib/clips/rules";
 import { BasePayReviewLine, PostTotal, type BasePayTerms } from "./base-pay-line";
 import { DeleteClipButton } from "./delete-clip-button";
 import { AnalyticsProof, ClipApprovedBadge, CreatorPostNumber, InlineRejectForm, ManualViewsForm, PctForm, PostNumber, Stats, StatusBadge, money, type ClipRow } from "./clip-parts";
@@ -66,7 +66,9 @@ export function ReviewQueue({
   // Post Approve content check isn't offered there (it never gated payment, so nothing depends on it).
   const showPostApprove = canClipApprove && (requireAnalyticsProof || basePay !== null);
   const cpm = hasCpm(payoutType);
-  const approveLabel = !requireAnalyticsProof ? "Approve" : payoutType === "base_pay_cpm" ? "Analytics Approve (CPM)" : "Analytics Approve";
+  const approveLabel = requireAnalyticsProof ? "Analytics Approve" : "Approve";
+  const singleProof = usesSingleProof({ payoutType, requireAnalyticsProof });
+  const pctPlaceholder = singleProof ? "Tier-1 audience %" : undefined;
   return (
     <>
       <section>
@@ -100,12 +102,16 @@ export function ReviewQueue({
                         <span>{c.flaggedReason}</span>
                       </Callout>
                     )}
-                    {basePay && <BasePayReviewLine campaignId={campaignId} clip={c} terms={basePay} canMarkPaid={canMarkPaid} />}
+                    {basePay && !singleProof && (
+                      <BasePayReviewLine campaignId={campaignId} clip={c} terms={basePay} canMarkPaid={canMarkPaid} singleProof={false} />
+                    )}
                     {!cpm ? null : requireAnalyticsProof ? (
                       <>
-                        {payoutType === "base_pay_cpm" && <p className="pt-1 text-sm font-semibold">CPM</p>}
                         <ProofLine clip={c} campaignId={campaignId} missingId="proof-missing" />
-                        <PctForm campaignId={campaignId} clip={c} />
+                        <PctForm campaignId={campaignId} clip={c} placeholder={pctPlaceholder} />
+                        {basePay && singleProof && (
+                          <BasePayReviewLine campaignId={campaignId} clip={c} terms={basePay} canMarkPaid={canMarkPaid} singleProof />
+                        )}
                       </>
                     ) : (
                       <p className="text-sm text-text-secondary" data-testid="queue-payout">
@@ -174,9 +180,14 @@ export function ReviewQueue({
                   </div>
                 </div>
                 <div className="mt-3 space-y-2.5">
-                  {basePay && <BasePayReviewLine campaignId={campaignId} clip={c} terms={basePay} canMarkPaid={canMarkPaid} />}
+                  {basePay && !singleProof && (
+                    <BasePayReviewLine campaignId={campaignId} clip={c} terms={basePay} canMarkPaid={canMarkPaid} singleProof={false} />
+                  )}
                   {cpm && requireAnalyticsProof && <ProofLine clip={c} campaignId={campaignId} />}
-                  {cpm && requireAnalyticsProof && <PctForm campaignId={campaignId} clip={c} />}
+                  {cpm && requireAnalyticsProof && <PctForm campaignId={campaignId} clip={c} placeholder={pctPlaceholder} />}
+                  {basePay && singleProof && (
+                    <BasePayReviewLine campaignId={campaignId} clip={c} terms={basePay} canMarkPaid={canMarkPaid} singleProof />
+                  )}
                   <PostTotal clip={c} payoutType={payoutType} />
                   {canSetManualViews(c) && <ManualViewsForm campaignId={campaignId} clip={c} />}
                 </div>
