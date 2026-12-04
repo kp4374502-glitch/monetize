@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../db/client";
-import { campaigns, clips } from "../../drizzle/schema";
+import { campaigns, clips, users } from "../../drizzle/schema";
 import { computeEconomics, effectiveViews, hasAnalyticsProof, usesSingleProof } from "../clips/rules";
 
 /**
@@ -17,7 +17,9 @@ import { computeEconomics, effectiveViews, hasAnalyticsProof, usesSingleProof } 
  *    tier-1 % scaling, view minimum, Max Pay Per Post — with Base Rate and the cap both multiplied by
  *    brandRate / the campaign's Base Rate. So brand CPM = creator CPM x (4 / 2), cap $300 -> $600.
  *  - Base pay at the real amount (same for brand and creators).
- *  - NO creator identity: post # and link only, same rule as the in-app Brand view.
+ *  - No creator identity (post # and link only, same rule as the in-app Brand view), unless an Owner
+ *    has turned on campaigns.brand_report_show_creators: then the posts feed gets a last "Creator"
+ *    column with the username. Nothing else about a creator is ever included.
  *  - One analytics proof column: the post's analytics proof (which also decides base pay).
  */
 
@@ -86,12 +88,14 @@ export async function buildBrandReport(campaignId: string, brandRate: number) {
   const postNo = new Map(numbered.map((r) => [r.id, Number(r.n)]));
 
   const rows = await db
-    .select()
+    .select({ clip: clips, username: users.username })
     .from(clips)
+    .innerJoin(users, eq(users.id, clips.creatorUserId))
     .where(and(eq(clips.campaignId, campaignId), isNull(clips.deletedAt)))
     .orderBy(asc(clips.submittedAt), asc(clips.id));
+  const showCreators = campaign.brandReportShowCreators;
 
-  const posts = rows.map((c) => {
+  const posts = rows.map(({ clip: c, username }) => {
     const cpm = brandCpm(c, campaign, brandRate);
     const basePay = c.basePayStatus === "approved" ? Number(c.basePayAmount ?? 0) : 0;
     const status = postStatus(c, baseOnly);
@@ -123,6 +127,7 @@ export async function buildBrandReport(campaignId: string, brandRate: number) {
       earnings: money(basePay + cpm.amount),
       status,
       rejectionReason: status === "Rejected" ? c.rejectionReason ?? "" : "",
+      creator: showCreators ? username : null,
     };
   });
 
@@ -174,7 +179,7 @@ export async function buildBrandReport(campaignId: string, brandRate: number) {
       return { date, posts: e.posts, totalPosts: cumPosts, views: e.views, totalViews: cumViews, payout: money(e.basePay + e.cpm), totalPayout: money(cumPayout) };
     });
 
-  return { summary, posts, daily };
+  return { summary, posts, daily, showCreators };
 }
 
 type Report = NonNullable<Awaited<ReturnType<typeof buildBrandReport>>>;
@@ -240,6 +245,7 @@ export function brandReportCsv(r: Report, sheet: BrandReportSheet): string {
       "Status",
       "Analytics proof (CPM)",
       "Rejection reason",
+      ...(r.showCreators ? ["Creator"] : []),
     ],
     ...r.posts.map((p) => [
       p.postNumber,
@@ -261,6 +267,7 @@ export function brandReportCsv(r: Report, sheet: BrandReportSheet): string {
       p.status,
       p.analyticsProof,
       p.rejectionReason,
+      ...(r.showCreators ? [p.creator] : []),
     ]),
   ]);
 }

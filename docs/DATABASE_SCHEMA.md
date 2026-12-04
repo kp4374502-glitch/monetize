@@ -24,6 +24,7 @@ Every table holding campaign-specific data carries a `campaign_id` — this is t
 - `eligible_platforms` (array: tiktok, instagram, youtube, x)
 - `require_analytics_proof` (boolean, default true — false = paid on views alone at a fixed 100% audience; no proof, no 7-day wait, no Qualifying Audience %. See PRODUCT_SPEC → "Campaigns that don't use analytics")
 - `require_analytics_wait` (boolean, default true — false = the 7-day wait before analytics proof is paused on this campaign: proof can be submitted as soon as the post is, even with an unknown `posted_at`. Proof, review and approval unchanged; Owner only, reversible. See PRODUCT_SPEC → "Pausing the 7-day wait on a campaign")
+- `brand_report_show_creators` (boolean, default false — true = this campaign's brand report feed also carries each post's creator username. Owner only, reversible. See PRODUCT_SPEC → "Creator names in the brand report")
 - `created_at`, `closed_at`
 
 ## platform\_admins
