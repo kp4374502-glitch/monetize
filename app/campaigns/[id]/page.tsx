@@ -28,8 +28,9 @@ import { thumbnailUrl } from "@/lib/campaigns/thumbnail";
 import { PayoutSettingsForm } from "@/components/campaigns/payout-settings-form";
 import { CampaignPulse } from "@/components/campaigns/campaign-pulse";
 import { AssignForm, RemoveForm } from "@/components/team/assign-form";
-import { refreshCampaignViewsAction, setAnalyticsWaitAction } from "../clip-actions";
+import { refreshCampaignViewsAction, setAnalyticsWaitAction, setBrandReportCreatorsAction } from "../clip-actions";
 import { AnalyticsWaitForm } from "@/components/campaigns/analytics-wait-form";
+import { BrandReportCreatorsForm } from "@/components/campaigns/brand-report-creators-form";
 import { ActionForm } from "@/components/action-form";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -303,6 +304,16 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
           <SectionHeader title="Analytics proof timing" description="When creators can submit the analytics proof for a post. Changing it also applies to posts already waiting." />
           <Card>
             <AnalyticsWaitForm action={setAnalyticsWaitAction.bind(null, id, !campaign.requireAnalyticsWait)} waitRequired={campaign.requireAnalyticsWait} />
+          </Card>
+        </section>
+      )}
+
+      {/* Owner only (the service re-checks): whether the brand's report feed names creators. */}
+      {role === "owner" && (
+        <section data-testid="report-creators-section">
+          <SectionHeader title="Brand report" description="The live data feed behind a brand's tracker sheet." />
+          <Card>
+            <BrandReportCreatorsForm action={setBrandReportCreatorsAction.bind(null, id, !campaign.brandReportShowCreators)} showCreators={campaign.brandReportShowCreators} />
           </Card>
         </section>
       )}

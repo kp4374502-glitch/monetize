@@ -269,6 +269,10 @@ Only once both are true does the `status` column itself move from `awaiting_anal
 
 **Retroactive handling.** Every clip that was already `pending` before this gate existed already has proof (the old flow required link+proof together). A one-time migration backfilled each one's `posted_at` and re-bucketed by post age: 7+ days old stayed `pending` untouched; younger than 7 days moved to `awaiting_analytics` even though proof is already attached — no resubmission needed, it flows back into `pending` automatically once the window clears. A handful where ScrapeCreators couldn't return a date at all were also moved to `awaiting_analytics`, flagged for manual confirmation, per the same "never guess" rule above.
 
+### Creator names in the brand report
+
+The brand report is a read-only data feed for one campaign, opened by a signed link, that the brand's live tracker sheet pulls from (`lib/reports/brand-report.ts`). By default it carries **no creator identity**. An Owner (the platform Owner or the campaign's owner; not Admin or Mod) can turn on names for one campaign (`campaigns.brand_report_show_creators`) from **Brand report** on the campaign page (`setBrandReportCreators`), and turn it off the same way. While it's on, the posts feed has a last column, `Creator`, holding the username; nothing else about a creator is included. Anyone who can open the brand's sheet can then see it. The in-app Brand view is not affected and stays creator-identity-free. First use: Wayinvideo GTA6 (Dec 2026), for a creators dashboard in its tracker sheet.
+
 ### Pausing the 7-day wait on a campaign
 
 An Owner (the platform Owner or the campaign's owner; not Admin or Mod) can pause the wait on one campaign (`campaigns.require_analytics_wait = false`; on by default for every campaign) from **Analytics proof timing** on the campaign page, and turn it back on the same way (`setAnalyticsWait`). First use: Wayinvideo GTA6, paused "for now" (Dec 2026).

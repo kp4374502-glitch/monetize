@@ -103,6 +103,10 @@ export const campaigns = pgTable("campaigns", {
   // proof can be submitted as soon as the post is, and an unknown post time doesn't block it either.
   // Proof, review and approval are unchanged. Reversible (setAnalyticsWait); meaningless without proof.
   requireAnalyticsWait: boolean("require_analytics_wait").notNull().default(true),
+  // true = this campaign's brand report feed (lib/reports/brand-report.ts) also carries each post's
+  // creator username, so the brand's sheet can break the numbers down by creator. Off by default: a
+  // brand sees no creator identity unless an Owner turns this on (setBrandReportCreators).
+  brandReportShowCreators: boolean("brand_report_show_creators").notNull().default(false),
   // The campaign brief creators read before and after joining. All three are required for campaigns
   // created from Nov 2026 on (enforced in the app, not the column, so older campaigns stay valid):
   // description, 1-4 reference links, and a 16:9 thumbnail (a private Vercel Blob pathname, served

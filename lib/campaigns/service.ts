@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { randomBytes, randomUUID } from "node:crypto";
+import { z } from "zod";
 import { db } from "../db/client";
 import {
   campaigns,
@@ -661,3 +662,15 @@ export async function listDiscoverCampaigns(userId: string | null) {
 }
 
 export type DiscoverCampaign = Awaited<ReturnType<typeof listDiscoverCampaigns>>[number];
+
+/**
+ * Whether this campaign's brand report feed names creators (see campaigns.brand_report_show_creators).
+ * Owner only (the platform Owner or this campaign's owner): it decides what leaves the app, since anyone
+ * who can open the brand's sheet can then see each creator's username next to their posts and money.
+ */
+export async function setBrandReportCreators(actorId: string, campaignId: string, rawShow: unknown) {
+  const role = await requireRole(actorId, campaignId, "admin");
+  if (role !== "owner") throw new Error("Access denied: only an Owner can change what the brand report shows.");
+  const show = z.boolean().parse(rawShow);
+  await db.update(campaigns).set({ brandReportShowCreators: show }).where(eq(campaigns.id, campaignId));
+}

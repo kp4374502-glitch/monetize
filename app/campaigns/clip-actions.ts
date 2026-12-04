@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { ZodError } from "zod";
 import { requireUserId } from "@/lib/auth/ensure-user";
 import * as svc from "@/lib/clips/service";
+import * as campaignSvc from "@/lib/campaigns/service";
 import * as basePay from "@/lib/clips/base-pay";
 import type { ActionState } from "@/components/action-form";
 
@@ -104,6 +105,13 @@ export const setAnalyticsWaitAction = async (campaignId: string, required: boole
     const { movedToPending } = await svc.setAnalyticsWait(u, campaignId, required);
     const moved = movedToPending ? ` ${movedToPending} waiting post${movedToPending === 1 ? "" : "s"} with proof already in moved to review.` : "";
     return `Saved.${moved}`;
+  });
+
+/** Owner only: whether this campaign's brand report feed names creators (see setBrandReportCreators). */
+export const setBrandReportCreatorsAction = async (campaignId: string, show: boolean, _p: ActionState, _fd: FormData) =>
+  run(campaignId, async (u) => {
+    await campaignSvc.setBrandReportCreators(u, campaignId, show);
+    return "Saved. The sheet picks it up at its next refresh.";
   });
 
 /** Owner/Admin only, any status — soft delete (see svc.deleteClip). The frontend confirms before submitting. */

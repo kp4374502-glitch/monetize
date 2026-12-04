@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, validCampaign } from "./helpers";
-import { clips, users } from "../../drizzle/schema";
+import { clips, platformAdmins, users } from "../../drizzle/schema";
 
 const holder = vi.hoisted(() => ({ db: undefined as unknown }));
 vi.mock("@/lib/db/client", () => ({
@@ -14,7 +14,8 @@ import { GET } from "@/app/api/reports/brand/[campaignId]/route";
 
 /**
  * The Wayinvideo brand report: creators are paid $2/1K + $30 base pay; the brand's sheet shows CPM at
- * $4/1K (same formula, cap doubled to $600), the real base pay, and never a creator's name.
+ * $4/1K (same formula, cap doubled to $600), the real base pay, and no creator's name unless an Owner
+ * has turned names on for the campaign.
  */
 let db: Awaited<ReturnType<typeof createTestDb>>;
 let camp: string;
@@ -129,6 +130,35 @@ describe("brand report data", () => {
       "Post #,Post link,Platform,Posted (UTC),Submitted (UTC),Views,Likes,Post approved,Base pay status,Base pay tier-1 %,Base pay ($),Tier 1 % (CPM),Analytics processed,CPM rate ($/1K),CPM amount ($),Earnings ($),Status,Analytics proof (CPM),Rejection reason",
     );
     expect(brandReportCsv(r, "summary")).toContain("Total CPM ($),624");
+  });
+});
+
+describe("creator names (campaigns.brand_report_show_creators)", () => {
+  const lines = async (id: string) => brandReportCsv((await buildBrandReport(id, 4))!, "posts").trim().split("\n");
+
+  it("only an Owner can change it, and it's off until someone does", async () => {
+    await db.insert(users).values({ id: "admin", username: "admin" });
+    await db.insert(platformAdmins).values({ userId: "admin" });
+    for (const actor of ["admin", "secretcreator"]) {
+      await expect(campaignSvc.setBrandReportCreators(actor, camp, true)).rejects.toThrow(/Access denied/);
+    }
+    await expect(campaignSvc.setBrandReportCreators("owner", camp, "true")).rejects.toThrow();
+    expect((await buildBrandReport(camp, 4))!.posts.every((p) => p.creator === null)).toBe(true);
+    expect((await lines(camp))[0]).not.toContain("Creator");
+  });
+
+  it("adds a last Creator column with each post's username, on that campaign only; turning it off removes it", async () => {
+    const before = await lines(camp);
+    await campaignSvc.setBrandReportCreators("owner", camp, true);
+    const on = await lines(camp);
+    // Appended only: every earlier column is exactly as it was, so the sheet's formulas still line up.
+    expect(on).toEqual(before.map((line, i) => `${line},${i === 0 ? "Creator" : "secretcreator"}`));
+    expect(on.join("\n")).not.toContain("77777");
+    expect((await lines(other)).join("\n")).not.toMatch(/Creator|secretcreator/);
+    expect(brandReportCsv((await buildBrandReport(camp, 4))!, "summary")).not.toContain("secretcreator");
+
+    await campaignSvc.setBrandReportCreators("owner", camp, false);
+    expect(await lines(camp)).toEqual(before);
   });
 });
 
