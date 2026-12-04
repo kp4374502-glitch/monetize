@@ -183,30 +183,47 @@ describe("UTC day boundary", () => {
 
 describe("analyticsGateState early-unlock override", () => {
   const now = new Date("2026-09-20T00:00:00Z");
+  const waitOn = { requireAnalyticsWait: true };
 
   it("stays locked (not_yet_7_days) with no override, 2 days after posting", () => {
     const clip = { status: "awaiting_analytics", postedAt: new Date("2026-09-18T00:00:00Z"), analyticsUnlockedEarlyAt: null };
-    expect(analyticsGateState(clip, now)).toMatchObject({ locked: true, reason: "not_yet_7_days" });
+    expect(analyticsGateState(clip, waitOn, now)).toMatchObject({ locked: true, reason: "not_yet_7_days" });
   });
 
   it("stays locked (unknown_posted_at) with no override and no posted_at", () => {
     const clip = { status: "awaiting_analytics", postedAt: null, analyticsUnlockedEarlyAt: null };
-    expect(analyticsGateState(clip, now)).toEqual({ locked: true, reason: "unknown_posted_at", unlocksAt: null });
+    expect(analyticsGateState(clip, waitOn, now)).toEqual({ locked: true, reason: "unknown_posted_at", unlocksAt: null });
   });
 
   it("the override unlocks a clip still well within the 7-day window, without touching postedAt math", () => {
     const clip = { status: "awaiting_analytics", postedAt: new Date("2026-09-19T00:00:00Z"), analyticsUnlockedEarlyAt: new Date("2026-09-20T00:00:00Z") };
-    expect(analyticsGateState(clip, now)).toEqual({ locked: false });
+    expect(analyticsGateState(clip, waitOn, now)).toEqual({ locked: false });
   });
 
   it("the override also unlocks a clip whose posted_at is unknown", () => {
     const clip = { status: "awaiting_analytics", postedAt: null, analyticsUnlockedEarlyAt: new Date("2026-09-20T00:00:00Z") };
-    expect(analyticsGateState(clip, now)).toEqual({ locked: false });
+    expect(analyticsGateState(clip, waitOn, now)).toEqual({ locked: false });
   });
 
   it("is irrelevant once the clip has moved past awaiting_analytics", () => {
     const clip = { status: "pending", postedAt: null, analyticsUnlockedEarlyAt: null };
-    expect(analyticsGateState(clip, now)).toEqual({ locked: false });
+    expect(analyticsGateState(clip, waitOn, now)).toEqual({ locked: false });
+  });
+});
+
+describe("analyticsGateState on a campaign that has paused the 7-day wait", () => {
+  const now = new Date("2026-09-20T00:00:00Z");
+  const waitOff = { requireAnalyticsWait: false };
+
+  it.each([
+    ["posted 5 minutes ago", new Date("2026-09-19T23:55:00Z")],
+    ["posted 2 days ago", new Date("2026-09-18T00:00:00Z")],
+    ["with an unknown post time", null],
+  ])("is never locked for a waiting post %s", (_label, postedAt) => {
+    const clip = { status: "awaiting_analytics", postedAt, analyticsUnlockedEarlyAt: null };
+    expect(analyticsGateState(clip, waitOff, now)).toEqual({ locked: false });
+    // The same post on a campaign with the wait on is still locked.
+    expect(analyticsGateState(clip, { requireAnalyticsWait: true }, now).locked).toBe(true);
   });
 });
 

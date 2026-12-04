@@ -18,6 +18,7 @@ export function CreatorClips({
   viewMinimum,
   campaignStatus,
   requireAnalyticsProof = true,
+  requireAnalyticsWait = true,
   payoutType = "cpm",
   basePay = null,
 }: {
@@ -31,6 +32,8 @@ export function CreatorClips({
   campaignStatus: string;
   /** false = this campaign pays on views alone: no proof to submit, no 7-day wait, nothing to attach. */
   requireAnalyticsProof?: boolean;
+  /** false = the 7-day wait is paused here: proof can be submitted as soon as the post is. */
+  requireAnalyticsWait?: boolean;
 }) {
   const paused = campaignStatus === "paused";
   // The 7-day proof steps exist only on a campaign that pays CPM; a base-pay-only post has its own proof box.
@@ -42,7 +45,7 @@ export function CreatorClips({
       : `Posts earn once they pass ${viewMinimum.toLocaleString()} views and are approved. No analytics proof needed.`
     : payoutType === "base_pay"
       ? `Each approved post earns ${money(basePay.amount)} base pay when at least ${basePay.minTier1Pct}% of its audience is US, UK, Canada or Australia.`
-      : `Submit one analytics proof 7 days after your post goes live. It covers ${money(basePay.amount)} base pay (${basePay.minTier1Pct}%+ tier-1 audience) and CPM on your views.`;
+      : `${requireAnalyticsWait ? "Submit one analytics proof 7 days after your post goes live." : "Submit one analytics proof for each post, as soon as you've added it."} It covers ${money(basePay.amount)} base pay (${basePay.minTier1Pct}%+ tier-1 audience) and CPM on your views.`;
   return (
     <>
       <Card>
@@ -67,7 +70,7 @@ export function CreatorClips({
         {/* grid-cols-1 = minmax(0,1fr): without it a long unbreakable URL widens the whole column on phones */}
         <ul className="grid grid-cols-1 gap-3">
           {clips.map((c) => {
-            const gate = analyticsGateState(c);
+            const gate = analyticsGateState(c, { requireAnalyticsWait });
             return (
             <li key={c.id} data-testid="my-clip">
               <Card innerClassName="p-4">
@@ -75,7 +78,7 @@ export function CreatorClips({
                   <ClipThumbLink clip={c} size="sm" />
                   <div className="min-w-0 flex-1 space-y-2">
                     {/* Post Approved is purely informational -- shown above the real status, which still
-                        reads "Awaiting analytics" through the whole pre-proof/pre-7-day period unchanged. */}
+                        reads "Awaiting analytics" through the whole pre-proof period unchanged. */}
                     {c.clipApproved && (
                       <div className="flex flex-wrap items-center gap-2">
                         <ClipApprovedBadge clip={c} />

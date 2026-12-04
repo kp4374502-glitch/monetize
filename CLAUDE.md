@@ -56,7 +56,8 @@ worked example are in docs/PRODUCT_SPEC.md → "Payout formula".
 **Pay types (`campaigns.payout_type`, Nov 2026):** `cpm` (the formula above), `base_pay` (a fixed
 `base_pay_amount` per approved post; views tracked but never change earnings) or `base_pay_cpm` (both on the
 same post, e.g. Wayinvideo GTA6: $30 + $2 CPM). Base pay is its own line on the clip (`clips.base_pay_*`).
-**Base pay + CPM uses ONE analytics proof (Dec 2026):** the usual 7-day video link, then Post Approve, then the
+**Base pay + CPM uses ONE analytics proof (Dec 2026):** the usual video link (after the 7-day gate, unless the
+campaign has paused it, see "Verification flow"), then Post Approve, then the
 reviewer saves the tier-1 (US/UK/CA/AU) % and clicks Analytics Approve, which decides BOTH lines — at or above
 `base_pay_min_tier1_pct` the base pay amount is snapshotted onto the post, below it base pay is refused (CPM is
 still earned). There is no separate early base pay recording (`usesSingleProof`). Rejecting the post withdraws
@@ -87,6 +88,12 @@ sits in `awaiting_analytics`, a pre-review status invisible to the reviewer's de
 `posted_at` never counts as "7 days have passed" either way — see `analyticsGateState` and `setPostedAt`
 for the Mod/Admin/Owner manual fallback. See docs/PRODUCT_SPEC.md → "Tier 1 audience verification" before
 changing this flow.
+
+**The 7-day gate can be paused per campaign** (`campaigns.require_analytics_wait = false`; default true;
+Wayinvideo GTA6, "for now"): proof is accepted as soon as the post is submitted, an unknown `posted_at` doesn't
+block it, and posts already waiting are included. Proof, review and the 7-day *submission* window are unchanged.
+Owner-only and reversible (`setAnalyticsWait`, "Analytics proof timing" on the campaign page). Always pass the
+campaign row to `analyticsGateState`; never special-case a campaign id.
 
 ## Conventions
 - Prefer server actions / route handlers that go through a single tenant-scoped data-access layer

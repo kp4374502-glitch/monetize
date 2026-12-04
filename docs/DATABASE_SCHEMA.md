@@ -23,6 +23,7 @@ Every table holding campaign-specific data carries a `campaign_id` — this is t
 - `daily_submission_limit` (default 100)
 - `eligible_platforms` (array: tiktok, instagram, youtube, x)
 - `require_analytics_proof` (boolean, default true — false = paid on views alone at a fixed 100% audience; no proof, no 7-day wait, no Qualifying Audience %. See PRODUCT_SPEC → "Campaigns that don't use analytics")
+- `require_analytics_wait` (boolean, default true — false = the 7-day wait before analytics proof is paused on this campaign: proof can be submitted as soon as the post is, even with an unknown `posted_at`. Proof, review and approval unchanged; Owner only, reversible. See PRODUCT_SPEC → "Pausing the 7-day wait on a campaign")
 - `created_at`, `closed_at`
 
 ## platform\_admins
@@ -103,7 +104,8 @@ Read-only per-campaign viewer role ("Brand" — unrelated to the `brand_requests
   ScrapeCreators at submission (filled in later on a refresh if it was missing then); never
   overwritten once set. `posted_at_set_by` (fk users, nullable) — non-null only if a Mod/Admin/Owner
   set it manually because ScrapeCreators never returned one (see `setPostedAt`; a null `posted_at`
-  never counts as "7 days have passed" either way).
+  never counts as "7 days have passed" either way; it only stops mattering on a campaign with
+  `require_analytics_wait = false`).
 - `analytics_unlock_notified_at` (nullable) — cron dedup for the "you can now submit proof"
   notification, fired at most once per clip.
 - `clip_approved` (boolean, default false) — two-step approval: a pure content/eligibility check

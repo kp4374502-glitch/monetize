@@ -27,8 +27,8 @@ type Campaign = typeof campaigns.$inferSelect;
 type Clip = typeof clips.$inferSelect;
 
 const NOT_BASE_PAY = "This campaign doesn't pay base pay.";
-const SINGLE_PROOF =
-  "This campaign uses one analytics proof: it's submitted 7 days after the post goes live and approved with Analytics Approve.";
+const singleProofMessage = (c: Pick<Campaign, "requireAnalyticsWait">) =>
+  `This campaign uses one analytics proof: it's ${c.requireAnalyticsWait ? "submitted 7 days after the post goes live and " : ""}approved with Analytics Approve.`;
 
 async function loadCampaign(campaignId: string): Promise<Campaign> {
   const [c] = await db.select().from(campaigns).where(eq(campaigns.id, campaignId)).limit(1);
@@ -66,7 +66,7 @@ export async function attachBasePayProof(actorId: string, campaignId: string, cl
   if (!clip) throw new Error("Post not found.");
   const campaign = await loadCampaign(campaignId);
   if (!hasBasePay(campaign.payoutType)) throw new Error(NOT_BASE_PAY);
-  if (usesSingleProof(campaign)) throw new Error(SINGLE_PROOF);
+  if (usesSingleProof(campaign)) throw new Error(singleProofMessage(campaign));
   if (clip.basePayStatus === "approved") throw new Error("Base pay on this post is already approved.");
   if (clip.status === "rejected" && campaign.payoutType === "base_pay") throw new Error("This post was rejected.");
 
@@ -98,7 +98,7 @@ export async function reviewBasePay(actorId: string, campaignId: string, clipId:
   if (role === "mod" && clip.creatorUserId === actorId) throw new Error("Access denied: you can't review your own post.");
   const campaign = await loadCampaign(campaignId);
   if (!hasBasePay(campaign.payoutType)) throw new Error(NOT_BASE_PAY);
-  if (usesSingleProof(campaign)) throw new Error(SINGLE_PROOF);
+  if (usesSingleProof(campaign)) throw new Error(singleProofMessage(campaign));
   if (clip.basePayPaidStatus === "paid") throw new Error("Base pay on this post has already been paid.");
   if (!clip.basePayProofUrl) throw new Error("The creator hasn't attached the analytics proof yet.");
   if (!clip.clipApproved) throw new Error("Post Approve this post first, then approve its base pay.");

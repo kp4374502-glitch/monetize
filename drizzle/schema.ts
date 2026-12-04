@@ -28,8 +28,9 @@ export const campaignStatusEnum = pgEnum("campaign_status", [
 export const platformEnum = pgEnum("platform", ["tiktok", "instagram", "youtube", "x"]);
 
 // "awaiting_analytics" (Task 5 Part 3): a pre-review gate, not a terminal status — a clip sits here
-// from submission until 7 days have passed since the POST's own publish date AND proof is attached;
-// only then does it move to "pending". See lib/clips/rules.ts analyticsGateState.
+// from submission until proof is attached, which isn't possible before 7 days have passed since the
+// POST's own publish date (unless the campaign has paused that wait); then it moves to "pending".
+// See lib/clips/rules.ts analyticsGateState.
 export const clipStatusEnum = pgEnum("clip_status", ["pending", "approved", "rejected", "awaiting_analytics"]);
 
 export const paidStatusEnum = pgEnum("paid_status", ["unpaid", "paid"]);
@@ -98,6 +99,10 @@ export const campaigns = pgTable("campaigns", {
   // false = this campaign pays on views alone: no analytics proof, no 7-day wait, no Qualifying
   // Audience % — every post is priced at a fixed 100% audience (see NO_ANALYTICS_QUALIFYING_PCT).
   requireAnalyticsProof: boolean("require_analytics_proof").notNull().default(true),
+  // false = the 7-day wait before a creator can submit analytics proof is paused on this campaign:
+  // proof can be submitted as soon as the post is, and an unknown post time doesn't block it either.
+  // Proof, review and approval are unchanged. Reversible (setAnalyticsWait); meaningless without proof.
+  requireAnalyticsWait: boolean("require_analytics_wait").notNull().default(true),
   // The campaign brief creators read before and after joining. All three are required for campaigns
   // created from Nov 2026 on (enforced in the app, not the column, so older campaigns stay valid):
   // description, 1-4 reference links, and a 16:9 thumbnail (a private Vercel Blob pathname, served

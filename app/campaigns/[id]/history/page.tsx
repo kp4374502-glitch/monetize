@@ -85,6 +85,7 @@ export default async function ClipHistoryPage({
         canReverseRejection={role === "owner" || role === "admin"}
         canMarkPaid={role === "owner" || role === "admin"}
         requireAnalyticsProof={campaign.requireAnalyticsProof}
+        requireAnalyticsWait={campaign.requireAnalyticsWait}
         singleProof={usesSingleProof(campaign)}
       />
     </main>
