@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Callout, Card, SectionHeader, StatCard } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/input";
 import { clipApproveAction, markPaidAction, reviewAction, setPostedAtAction } from "@/app/campaigns/clip-actions";
-import { analyticsGateState, canEnterPctInline, hasAnalyticsProof, canRejectInline, canSetManualViews, SUBMISSION_WINDOW_LABEL } from "@/lib/clips/rules";
+import { analyticsGateState, canEnterPctInline, canEnterPctToReverse, hasAnalyticsProof, canRejectInline, canSetManualViews, SUBMISSION_WINDOW_LABEL } from "@/lib/clips/rules";
 import type { ClipHistoryStatusFilter } from "@/lib/clips/service";
 import { AutoSubmitSelect } from "./auto-submit-select";
 import { DeleteClipButton } from "./delete-clip-button";
@@ -255,15 +255,6 @@ export function ClipHistoryBrowser({
                   {c.status === "rejected" && canReview && (
                     <EditReasonForm campaignId={campaignId} clipId={c.id} reason={c.rejectionReason} />
                   )}
-                  {c.status === "rejected" && canReverseRejection && (
-                    <ActionForm action={reviewAction.bind(null, campaignId, c.id)} className="mt-1.5 flex flex-wrap items-center gap-2">
-                      <input type="hidden" name="intent" value="approve" />
-                      <Button type="submit" variant="outline" size="sm" data-testid="reverse-rejection">
-                        {requireAnalyticsProof ? "Analytics Approve" : "Approve"}
-                      </Button>
-                      <span className="text-xs text-text-secondary">Reverses this rejection — Admin/Owner only.</span>
-                    </ActionForm>
-                  )}
                   {gate.locked && (
                     <p className="mt-1 text-xs text-sky-300">
                       {gate.reason === "unknown_posted_at" ? "Post date unknown — needs manual confirmation." : `Unlocks ${onDate(gate.unlocksAt)}.`}
@@ -279,10 +270,21 @@ export function ClipHistoryBrowser({
                       </Button>
                     </ActionForm>
                   )}
-                  {requireAnalyticsProof && canReview && (canEnterPctInline(c) || (singleProof && c.status === "pending" && hasAnalyticsProof(c))) && (
+                  {requireAnalyticsProof &&
+                    ((canReview && (canEnterPctInline(c) || (singleProof && c.status === "pending" && hasAnalyticsProof(c)))) ||
+                      (singleProof && canReverseRejection && canEnterPctToReverse(c))) && (
                     <div className="mt-1.5">
                       <PctForm campaignId={campaignId} clip={c} placeholder={singleProof ? "Tier-1 audience %" : undefined} />
                     </div>
+                  )}
+                  {c.status === "rejected" && canReverseRejection && (
+                    <ActionForm action={reviewAction.bind(null, campaignId, c.id)} className="mt-1.5 flex flex-wrap items-center gap-2">
+                      <input type="hidden" name="intent" value="approve" />
+                      <Button type="submit" variant="outline" size="sm" data-testid="reverse-rejection">
+                        {requireAnalyticsProof ? "Analytics Approve" : "Approve"}
+                      </Button>
+                      <span className="text-xs text-text-secondary">Reverses this rejection — Admin/Owner only.</span>
+                    </ActionForm>
                   )}
                   {/* Same action as the dashboard review queue's Approve button (reviewClip re-checks roles,
                       proof and the budget), so a Pending post can be finished here without going back. */}

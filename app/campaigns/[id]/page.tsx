@@ -12,7 +12,7 @@ import { ReviewQueue } from "@/components/clips/review-queue";
 import { ClipHistory } from "@/components/clips/clip-history";
 import { BrandFeed } from "@/components/clips/brand-feed";
 import { money } from "@/components/clips/clip-parts";
-import { effectiveViews, hasBasePay, postEarnings } from "@/lib/clips/rules";
+import { effectiveViews, hasBasePay, postEarnings, usesSingleProof } from "@/lib/clips/rules";
 import { PayTypeFields } from "@/components/campaigns/pay-type-fields";
 import { getCampaignChannels } from "@/lib/channels/service";
 import { ChannelsPanel } from "@/components/channels/channels-panel";
@@ -213,7 +213,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
           <ReviewQueue campaignId={id} pending={queue.pending} awaitingPayment={queue.awaitingPayment} canDelete={isAdmin} canClipApprove={isAdmin} canMarkPaid={isAdmin} requireAnalyticsProof={campaign.requireAnalyticsProof} payoutType={campaign.payoutType} basePay={basePay} />
         </>
       )}
-      {history && <ClipHistory history={history} campaignId={id} canDelete={isAdmin} canReverseRejection={isAdmin} canEditReason requireAnalyticsProof={campaign.requireAnalyticsProof} />}
+      {history && <ClipHistory history={history} campaignId={id} canDelete={isAdmin} canReverseRejection={isAdmin} canEditReason requireAnalyticsProof={campaign.requireAnalyticsProof} singleProof={usesSingleProof(campaign)} />}
 
       {canInvite && (
         <section>

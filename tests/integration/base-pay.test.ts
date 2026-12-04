@@ -156,6 +156,24 @@ describe("Base pay + CPM post (Wayinvideo): one analytics proof, one Analytics A
     expect(await row(id)).toMatchObject({ status: "approved", basePayStatus: "approved", basePayAmount: "30.00" });
   });
 
+  it("a post rejected before any proof or % can still be reversed: proof, then %, then Analytics Approve", async () => {
+    const c = await campaign("Wayin early reject", wayin);
+    const { clip } = await submit("c1", c.id, 71);
+    await ageToEightDays(clip.id, 71);
+    await svc.reviewClip("owner", c.id, clip.id, { action: "reject", reason: "Video not available" });
+    await svc.clipApprove("owner", c.id, clip.id);
+
+    expect((await svc.attachVideoProof("c1", c.id, clip.id, proof)).status).toBe("rejected"); // proof alone reverses nothing
+    await expect(svc.reviewClip("owner", c.id, clip.id, { action: "approve" })).rejects.toThrow(/Enter the tier-1 %/);
+    await svc.setQualifyingAudiencePct("owner", c.id, clip.id, 45);
+    expect(await row(clip.id)).toMatchObject({ status: "rejected", basePayStatus: "rejected", basePayAmount: null }); // nor does saving the %
+    expect((await svc.getClipHistory("owner", c.id)).totals.owed).toBe("0.00");
+
+    await svc.reviewClip("owner", c.id, clip.id, { action: "approve" });
+    expect(await row(clip.id)).toMatchObject({ status: "approved", rejectionReason: null, basePayStatus: "approved", basePayAmount: "30.00", basePayRejectionReason: null });
+    expect((await svc.getClipHistory("owner", c.id)).totals.owed).toBe("30.00"); // 71 views: under the minimum, no CPM
+  });
+
   it("base pay and CPM are marked paid separately, Owner/Admin only; paid base pay is never taken back", async () => {
     const c = await campaign("Wayin pay", wayin);
     const id = await ready(c.id, 40);
