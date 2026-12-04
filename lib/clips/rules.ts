@@ -128,6 +128,21 @@ export function canReverseRejection(role: "owner" | "admin" | "mod" | "brand" | 
 }
 
 /**
+ * Base pay + CPM campaigns only: whether a rejected post gets the tier-1 % box. Reversing the rejection
+ * there is an Analytics Approve, which needs a saved %, so a post rejected before anyone saved one
+ * could never be approved without it. Needs proof to read the % from. The caller limits it to
+ * Admin/Owner (canReverseRejection) on a single-proof campaign (usesSingleProof).
+ */
+export function canEnterPctToReverse(clip: {
+  status: string;
+  paidStatus: string;
+  videoProofUrl: string | null;
+  analyticsScreenshotPathname: string | null;
+}): boolean {
+  return clip.status === "rejected" && clip.paidStatus !== "paid" && hasAnalyticsProof(clip);
+}
+
+/**
  * Soft duplicate/stolen-link flag: the same underlying post already submitted by a DIFFERENT
  * creator in the same campaign. Returns a reason string (never names the other creator) or null.
  */

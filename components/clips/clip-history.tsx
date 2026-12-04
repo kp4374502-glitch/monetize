@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Card, SectionHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { DeleteClipButton } from "./delete-clip-button";
-import { CreatorPostNumber, EditReasonForm, PostNumber, money } from "./clip-parts";
+import { AnalyticsProof, CreatorPostNumber, EditReasonForm, PctForm, PostNumber, money } from "./clip-parts";
 import { ClipThumbLink } from "./clip-preview";
+import { canEnterPctToReverse } from "@/lib/clips/rules";
 
 type History = Awaited<ReturnType<typeof getClipHistory>>;
 
@@ -20,9 +21,12 @@ export function ClipHistory({
   canReverseRejection = false,
   canEditReason = false,
   requireAnalyticsProof = true,
+  singleProof = false,
 }: {
   /** false = this campaign pays on views alone, so the single approval is just "Approve". */
   requireAnalyticsProof?: boolean;
+  /** Base pay + CPM campaign: a rejected post with proof needs the tier-1 % box before it can be reversed. */
+  singleProof?: boolean;
   history: History;
   campaignId: string;
   /** Owner/Admin only — the server re-checks this regardless of what's rendered. */
@@ -91,6 +95,12 @@ export function ClipHistory({
                     Rejected{rejectedBy ? ` by ${rejectedBy}` : ""}: {c.rejectionReason ?? "no reason recorded"}
                   </p>
                   {canEditReason && <EditReasonForm campaignId={campaignId} clipId={c.id} reason={c.rejectionReason} />}
+                  {singleProof && canReverseRejection && canEnterPctToReverse(c) && (
+                    <div className="mt-1.5 space-y-1.5">
+                      <AnalyticsProof clip={c} campaignId={campaignId} />
+                      <PctForm campaignId={campaignId} clip={c} placeholder="Tier-1 audience %" />
+                    </div>
+                  )}
                   {canReverseRejection && (
                     <ActionForm action={reviewAction.bind(null, campaignId, c.id)} className="mt-1.5 flex flex-wrap items-center gap-2">
                       <input type="hidden" name="intent" value="approve" />
