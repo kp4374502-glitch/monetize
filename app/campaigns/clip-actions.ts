@@ -98,6 +98,14 @@ export const reviewBasePayAction = async (campaignId: string, clipId: string, _p
 export const markBasePayPaidAction = async (campaignId: string, clipId: string, _p: ActionState, _fd: FormData) =>
   run(campaignId, (u) => basePay.markBasePayPaid(u, campaignId, clipId));
 
+/** Owner only: pause or restore this campaign's 7-day wait before analytics proof (see svc.setAnalyticsWait). */
+export const setAnalyticsWaitAction = async (campaignId: string, required: boolean, _p: ActionState, _fd: FormData) =>
+  run(campaignId, async (u) => {
+    const { movedToPending } = await svc.setAnalyticsWait(u, campaignId, required);
+    const moved = movedToPending ? ` ${movedToPending} waiting post${movedToPending === 1 ? "" : "s"} with proof already in moved to review.` : "";
+    return `Saved.${moved}`;
+  });
+
 /** Owner/Admin only, any status — soft delete (see svc.deleteClip). The frontend confirms before submitting. */
 export const deleteClipAction = async (campaignId: string, clipId: string, _p: ActionState, _fd: FormData) =>
   run(campaignId, (u) => svc.deleteClip(u, campaignId, clipId));

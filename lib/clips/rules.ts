@@ -209,6 +209,9 @@ export const canSetManualViews = (c: { platform: string; isVideo: boolean | null
  * A null posted_at NEVER counts as "7 days have passed" either way — it stays locked until a
  * Mod/Admin/Owner manually confirms the date (setPostedAt). Guessing or defaulting here would risk
  * unlocking (or permanently blocking) a clip based on data that was never actually confirmed.
+ *
+ * A campaign with require_analytics_wait = false has no wait at all: nothing is ever locked, whatever
+ * posted_at says (or doesn't). The campaign argument is required so no caller can forget to ask.
  */
 export const ANALYTICS_GATE_DAYS = 7;
 
@@ -219,9 +222,11 @@ export type AnalyticsGateState =
 
 export function analyticsGateState(
   clip: { status: string; postedAt: Date | null; analyticsUnlockedEarlyAt: Date | null },
+  campaign: { requireAnalyticsWait: boolean },
   now: Date = new Date(),
 ): AnalyticsGateState {
   if (clip.status !== "awaiting_analytics") return { locked: false };
+  if (!campaign.requireAnalyticsWait) return { locked: false };
   // Explicit override (unlockAnalyticsEarly) always wins, including over an unknown posted_at --
   // it never touches posted_at itself, so the 7-day math below stays accurate for every other clip.
   if (clip.analyticsUnlockedEarlyAt !== null) return { locked: false };
@@ -235,9 +240,10 @@ export function analyticsGateState(
 // Base pay (Nov 2026). A campaign's payout_type decides which earning lines a post has:
 //   cpm          — the CPM formula above only (every campaign before this existed)
 //   base_pay     — a fixed amount per approved post; views are tracked but never change earnings
-//   base_pay_cpm — both, from ONE analytics proof (submitted 7 days after the post goes live) and ONE
-//                  "Analytics Approve" (Dec 2026; the separate early base pay recording is gone). Base
-//                  pay has no view minimum; CPM does. They're still paid separately; total = the sum.
+//   base_pay_cpm — both, from ONE analytics proof (submitted 7 days after the post goes live, unless
+//                  the campaign has paused that wait) and ONE "Analytics Approve" (Dec 2026; the
+//                  separate early base pay recording is gone). Base pay has no view minimum; CPM does.
+//                  They're still paid separately; total = the sum.
 // Max Pay Per Post caps the CPM line only; base pay is never cut by it.
 // ---------------------------------------------------------------------------------------------
 

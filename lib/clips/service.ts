@@ -194,8 +194,9 @@ export async function submitClip(
         lastRefreshedAt: meta.ok && !meta.stale ? meta.fetchedAt : null,
         flaggedDuplicate: flag.reason !== null,
         flaggedReason: flag.reason,
-        // Task 5 Part 3: every new clip starts gated, regardless of how old the post already is —
-        // only attachVideoProof (once the 7-day gate actually clears) moves it into "pending".
+        // Task 5 Part 3: every new clip starts "awaiting_analytics", regardless of how old the post
+        // already is — only attachVideoProof (once the 7-day gate, if the campaign has it on, clears)
+        // moves it into "pending".
         // A campaign that doesn't collect analytics has no gate: straight into the review queue.
         // A base-pay-only campaign has no CPM analytics either: its only proof goes through base-pay.ts.
         status: campaign.requireAnalyticsProof && campaign.payoutType !== "base_pay" ? "awaiting_analytics" : "pending",
@@ -248,7 +249,8 @@ function analyticsGateError(gate: Extract<ReturnType<typeof analyticsGateState>,
 /**
  * Creator-only, own clips. A clip has one proof at a time, so this also replaces (and deletes) an
  * earlier screenshot. Task 5 Part 3: while the clip is still "awaiting_analytics" (i.e. this would be
- * its FIRST proof), the 7-day-since-the-post's-own-publish-date gate applies — see analyticsGateState.
+ * its FIRST proof), the 7-day-since-the-post's-own-publish-date gate applies unless the campaign has
+ * paused it (require_analytics_wait = false) — see analyticsGateState.
  * Once proof clears the gate, the clip moves to "pending" right here. After that, replacing proof on
  * an already-"pending"/approved/rejected clip is unrestricted (existing behavior, unaffected).
  */
@@ -274,7 +276,7 @@ export async function attachVideoProof(
 
   const wasAwaitingAnalytics = clip.status === "awaiting_analytics";
   if (wasAwaitingAnalytics) {
-    const gate = analyticsGateState(clip);
+    const gate = analyticsGateState(clip, campaign);
     if (gate.locked) throw analyticsGateError(gate);
   }
 
@@ -466,20 +468,25 @@ export async function refreshAllClips(opts: FetchOptions = {}, limit = 200) {
  *   2. No proof yet and never notified -> tell the creator they can submit it now, and mark it sent
  *      (analyticsUnlockNotifiedAt) so it never fires twice for the same clip.
  * Deleted clips and paused/closed/archived campaigns are excluded from both, same as sendProofReminders.
+ * A campaign with require_analytics_wait = false has no cutoff for job 1 (any waiting clip that has
+ * proof moves on) and is skipped by job 2: nothing "unlocks" there, proof was open from the start.
  */
 export async function runAnalyticsGateSweep(now: Date = new Date()) {
   const cutoff = new Date(now.getTime() - ANALYTICS_GATE_DAYS * 24 * 60 * 60 * 1000);
-  const dueBase = and(
-    eq(clips.status, "awaiting_analytics"),
-    isNull(clips.deletedAt),
-    sql`${clips.postedAt} is not null`,
-    lte(clips.postedAt, cutoff),
-  );
+  const waiting = and(eq(clips.status, "awaiting_analytics"), isNull(clips.deletedAt));
+  const oldEnough = and(isNotNull(clips.postedAt), lte(clips.postedAt, cutoff));
 
   const readyWithProof = await db
     .select({ id: clips.id, campaignId: clips.campaignId })
     .from(clips)
-    .where(and(dueBase, sql`(${clips.videoProofUrl} is not null or ${clips.analyticsScreenshotPathname} is not null)`));
+    .innerJoin(campaigns, eq(campaigns.id, clips.campaignId))
+    .where(
+      and(
+        waiting,
+        or(eq(campaigns.requireAnalyticsWait, false), oldEnough),
+        or(isNotNull(clips.videoProofUrl), isNotNull(clips.analyticsScreenshotPathname)),
+      ),
+    );
   for (const c of readyWithProof) {
     await db.update(clips).set({ status: "pending" }).where(and(eq(clips.id, c.id), eq(clips.campaignId, c.campaignId)));
   }
@@ -490,7 +497,9 @@ export async function runAnalyticsGateSweep(now: Date = new Date()) {
     .innerJoin(campaigns, eq(campaigns.id, clips.campaignId))
     .where(
       and(
-        dueBase,
+        waiting,
+        oldEnough,
+        eq(campaigns.requireAnalyticsWait, true),
         isNull(clips.videoProofUrl),
         isNull(clips.analyticsScreenshotPathname),
         isNull(clips.analyticsUnlockNotifiedAt),
@@ -779,7 +788,9 @@ export async function setPostedAt(actorId: string, campaignId: string, clipId: s
   assertNotOwnPost(role, actorId, clip);
   if (clip.postedAt !== null) throw new Error("This post's date is already known.");
 
-  const shouldUnlock = clip.status === "awaiting_analytics" && hasAnalyticsProof(clip) && !analyticsGateState({ ...clip, postedAt }).locked;
+  const campaign = await loadCampaign(campaignId);
+  const shouldUnlock =
+    clip.status === "awaiting_analytics" && hasAnalyticsProof(clip) && !analyticsGateState({ ...clip, postedAt }, campaign).locked;
 
   const [row] = await db.transaction(async (tx) => {
     await tx.insert(clipReviewEvents).values({ clipId, actorUserId: actorId, action: "set_posted_at" });
@@ -805,7 +816,7 @@ export async function unlockAnalyticsEarly(actorId: string, campaignId: string, 
   const clip = await loadClip(campaignId, clipId);
   assertNotOwnPost(role, actorId, clip);
   if (clip.analyticsUnlockedEarlyAt !== null) throw new Error("This post has already been unlocked early.");
-  if (!analyticsGateState(clip).locked) throw new Error("This post isn't currently gate-locked.");
+  if (!analyticsGateState(clip, await loadCampaign(campaignId)).locked) throw new Error("This post isn't currently gate-locked.");
 
   const [row] = await db.transaction(async (tx) => {
     await tx.insert(clipReviewEvents).values({ clipId, actorUserId: actorId, action: "unlock_analytics_early" });
@@ -870,6 +881,50 @@ export async function disableAnalyticsProof(actorId: string, campaignId: string)
         .where(and(eq(clips.id, c.id), eq(clips.campaignId, campaignId)));
     }
     return { alreadyOff: false as const, movedToPending, repriced: open.length };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Campaign setting: the 7-day wait before analytics proof
+// ---------------------------------------------------------------------------------------------
+
+const analyticsWaitSchema = z.boolean();
+
+/**
+ * Pause (false) or restore (true) the 7-day wait before creators can submit analytics proof on ONE
+ * campaign. Owner only (the platform Owner or this campaign's owner), like disableAnalyticsProof. Proof
+ * is still required either way, and review and approval don't change.
+ *
+ * Pausing applies to posts already waiting as well as new ones: the gate is worked out live from the
+ * campaign (analyticsGateState), so nothing has to be written per post, and a waiting post that already
+ * has proof on file moves straight into review. Restoring it re-locks waiting posts that still have no
+ * proof and are under 7 days old (or have no known post date); posts whose proof is already in stay in
+ * review. Not audited in clip_review_events: it isn't a review decision.
+ */
+export async function setAnalyticsWait(actorId: string, campaignId: string, rawRequired: unknown) {
+  const role = await requireRole(actorId, campaignId, "admin");
+  if (role !== "owner") throw new Error("Access denied: only an Owner can change the wait before analytics proof.");
+  const required = analyticsWaitSchema.parse(rawRequired);
+
+  const campaign = await loadCampaign(campaignId);
+  if (!campaign.requireAnalyticsProof) throw new Error(NO_ANALYTICS_MESSAGE);
+
+  return db.transaction(async (tx) => {
+    await tx.update(campaigns).set({ requireAnalyticsWait: required }).where(eq(campaigns.id, campaignId));
+    if (required) return { movedToPending: 0 };
+    const moved = await tx
+      .update(clips)
+      .set({ status: "pending" })
+      .where(
+        and(
+          eq(clips.campaignId, campaignId),
+          eq(clips.status, "awaiting_analytics"),
+          isNull(clips.deletedAt),
+          or(isNotNull(clips.videoProofUrl), isNotNull(clips.analyticsScreenshotPathname)),
+        ),
+      )
+      .returning({ id: clips.id });
+    return { movedToPending: moved.length };
   });
 }
 

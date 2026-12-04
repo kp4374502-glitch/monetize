@@ -28,7 +28,8 @@ import { thumbnailUrl } from "@/lib/campaigns/thumbnail";
 import { PayoutSettingsForm } from "@/components/campaigns/payout-settings-form";
 import { CampaignPulse } from "@/components/campaigns/campaign-pulse";
 import { AssignForm, RemoveForm } from "@/components/team/assign-form";
-import { refreshCampaignViewsAction } from "../clip-actions";
+import { refreshCampaignViewsAction, setAnalyticsWaitAction } from "../clip-actions";
+import { AnalyticsWaitForm } from "@/components/campaigns/analytics-wait-form";
 import { ActionForm } from "@/components/action-form";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -185,7 +186,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
       )}
 
       <div className={panelChannels ? "min-w-0 space-y-8 lg:col-start-1" : "contents"}>
-      {role === "creator" && <CreatorClips campaignId={id} clips={myClips} viewMinimum={campaign.viewMinimum} campaignStatus={campaign.status} requireAnalyticsProof={campaign.requireAnalyticsProof} payoutType={campaign.payoutType} basePay={basePay} />}
+      {role === "creator" && <CreatorClips campaignId={id} clips={myClips} viewMinimum={campaign.viewMinimum} campaignStatus={campaign.status} requireAnalyticsProof={campaign.requireAnalyticsProof} requireAnalyticsWait={campaign.requireAnalyticsWait} payoutType={campaign.payoutType} basePay={basePay} />}
       {brandFeed && <BrandFeed rows={brandFeed.rows} stats={brandFeed.stats} requireAnalyticsProof={campaign.requireAnalyticsProof} />}
       {roster && <CreatorRoster roster={roster} limit={CREATOR_ROSTER_LIMIT} campaignId={id} canViewDetails={isAdmin} />}
       {queue && (
@@ -286,11 +287,22 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
                 defaultAmount={campaign.basePayAmount === null ? null : Number(campaign.basePayAmount)}
                 defaultMinPct={campaign.basePayMinTier1Pct === null ? 30 : Number(campaign.basePayMinTier1Pct)}
                 allowBaseOnly={false}
+                analyticsWait={campaign.requireAnalyticsWait}
               />
               <div>
                 <Button type="submit" size="sm" data-testid="pay-type-save">Save pay type</Button>
               </div>
             </ActionForm>
+          </Card>
+        </section>
+      )}
+
+      {/* Owner only (the service re-checks). Nothing to wait for on a campaign without CPM analytics proof. */}
+      {role === "owner" && campaign.requireAnalyticsProof && campaign.payoutType !== "base_pay" && (
+        <section data-testid="analytics-wait-section">
+          <SectionHeader title="Analytics proof timing" description="When creators can submit the analytics proof for a post. Changing it also applies to posts already waiting." />
+          <Card>
+            <AnalyticsWaitForm action={setAnalyticsWaitAction.bind(null, id, !campaign.requireAnalyticsWait)} waitRequired={campaign.requireAnalyticsWait} />
           </Card>
         </section>
       )}

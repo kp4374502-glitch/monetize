@@ -175,7 +175,7 @@ Unlike Admin, a Mod is **not** automatic across campaigns — they must be expli
 
 **Proof submission**
 
-- Dashboard shows a visible countdown/reminder for when the 7-day analytics-proof window opens.
+- Dashboard shows a visible countdown/reminder for when the 7-day analytics-proof window opens (not on a campaign that has paused the wait: the proof box is there straight away).
 - A creator can submit the analytics proof early, before day 7 — not forced to wait exactly until then.
 - A creator can replace/resubmit their analytics proof link if they submitted the wrong one.
 
@@ -255,7 +255,7 @@ TikTok does not expose per-video audience-demographic data to anyone but the acc
 
    A clip holds one proof at a time: submitting a video link on a clip that still has an old screenshot removes it. There is no way to go the other direction (screenshot replacing a video link) any more.
 
-**The 7-day gate (`awaiting_analytics`).** A creator submits just the post link — no proof field is shown at all yet. The clip sits in a pre-review status, `awaiting_analytics` (not a terminal status; approved/rejected/paid are unaffected), until BOTH of these clear:
+**The 7-day gate (`awaiting_analytics`).** (On by default; an Owner can pause it per campaign, see "Pausing the 7-day wait on a campaign" below.) A creator submits just the post link — no proof field is shown at all yet. The clip sits in a pre-review status, `awaiting_analytics` (not a terminal status; approved/rejected/paid are unaffected), until BOTH of these clear:
 - 7 days have passed since the post's own real publish date (`posted_at`, captured from ScrapeCreators at submission — confirmed live per platform: TikTok's `create_time`, Instagram's `taken_at_timestamp` [present even for a photo/carousel], YouTube's top-level `publishDate`), **and**
 - the creator has submitted the video-link proof.
 
@@ -269,6 +269,22 @@ Only once both are true does the `status` column itself move from `awaiting_anal
 
 **Retroactive handling.** Every clip that was already `pending` before this gate existed already has proof (the old flow required link+proof together). A one-time migration backfilled each one's `posted_at` and re-bucketed by post age: 7+ days old stayed `pending` untouched; younger than 7 days moved to `awaiting_analytics` even though proof is already attached — no resubmission needed, it flows back into `pending` automatically once the window clears. A handful where ScrapeCreators couldn't return a date at all were also moved to `awaiting_analytics`, flagged for manual confirmation, per the same "never guess" rule above.
 
+### Pausing the 7-day wait on a campaign
+
+An Owner (the platform Owner or the campaign's owner; not Admin or Mod) can pause the wait on one campaign (`campaigns.require_analytics_wait = false`; on by default for every campaign) from **Analytics proof timing** on the campaign page, and turn it back on the same way (`setAnalyticsWait`). First use: Wayinvideo GTA6, paused "for now" (Dec 2026).
+
+While it's paused, on that campaign only:
+
+- **Proof can be submitted as soon as the post is.** The proof box sits on the post from the moment it's added. There is no countdown or date calculation, and an unknown `posted_at` doesn't block it, so nobody has to confirm a post date.
+- **Posts already waiting are included.** The gate is worked out live from the campaign, so nothing is written per post. A waiting post that already has proof on file moves into `pending` when the wait is paused (the daily cron does the same).
+- **Nothing else changes.** Proof is still required, and Post Approve, the %, Analytics Approve, base pay and payouts work as before. A post still reads "Awaiting analytics" until its proof is in. The 7-day window for submitting the **post link** (see "Submission window" rules) is a different rule and stays.
+- **No "live for 7 days" notice** is sent, and the early-unlock override has nothing to do.
+- Screens and messages on the campaign drop the 7-day wait and the post-date confirmation; only the Owner's switch itself names it. A reviewer still sees "Post time unknown" on a Dashboard row whose post time couldn't be read, because that is about the submission window.
+
+**Turning it back on** re-locks waiting posts that have no proof yet and are under 7 days old or have no known post date. Posts whose proof is already in stay in review and can still replace it. The setting means nothing on a campaign without analytics proof, or on a Base pay only campaign (which has no wait).
+
+An early proof is read at whatever age the post is then, and nothing stops a post being approved and marked paid soon after it goes live; a paid CPM line is frozen at the views it had.
+
 An Admin or Mod reads the proof and manually enters the **Qualifying Audience %** on the clip — this is never self-reported by the creator directly into a number field. Until the proof is attached and a % is entered, the clip shows a blocking warning and earns $0, even if it has cleared the view minimum.
 
 If a creator never submits the analytics proof once unlocked, there's no automatic rejection or expiry — the clip just stays blocked, and the assigned reviewer gets an in-app notification reminding them to chase it up (this older per-campaign reminder is separate from the unlock notification above, and no longer fires for a clip still gated — it would always be a false alarm, since a gated clip can't have proof yet by construction).
@@ -277,7 +293,7 @@ If a creator never submits the analytics proof once unlocked, there's no automat
 
 On a campaign that pays **Base pay + CPM** (e.g. Wayinvideo GTA6: $30 per post when at least 30% of the audience is US/UK/Canada/Australia, plus $2 CPM), a post needs **one** analytics proof, not two:
 
-1. The creator submits the post. It waits ("Awaiting analytics") until **7 days after the post went live**.
+1. The creator submits the post. It waits ("Awaiting analytics") until **7 days after the post went live**, unless the campaign has paused that wait (Wayinvideo GTA6 has, see "Pausing the 7-day wait on a campaign"), in which case the proof can go in at once.
 2. The creator attaches **one** screen recording (YouTube unlisted / Drive) of the post's analytics, including the audience by country.
 3. An Admin/Owner **Post Approves** the content.
 4. A Mod/CPE/Admin/Owner reads the tier-1 % (US, UK, Canada, Australia) off the recording, saves it, and clicks **Analytics Approve**. That one click decides both lines: base pay is credited when the % meets the campaign's minimum (otherwise refused with the reason), and CPM is priced on the views.
@@ -310,7 +326,7 @@ Solves a retention problem: creators were dropping off while waiting the full 7-
 
 **Reviewer UI** shows four actions per clip: Post Approve, Analytics Approve, Reject, Delete (Owner/Admin only, unchanged from Task 5).
 
-**Creator-facing display:** a green "Post Approved" badge appears as soon as it's set, shown additively alongside — never instead of — the clip's real status. A clip can show "Post Approved" plus "Awaiting analytics" at the same time; Post Approved has no bearing on when the proof-submission field unlocks, which is still strictly the 7-day rule.
+**Creator-facing display:** a green "Post Approved" badge appears as soon as it's set, shown additively alongside — never instead of — the clip's real status. A clip can show "Post Approved" plus "Awaiting analytics" at the same time; Post Approved has no bearing on when the proof-submission field unlocks, which is strictly the 7-day rule (or immediate on a campaign that has paused it).
 
 **Naming:** "Post Approved"/"Post Approve" is the display name for step 1 everywhere user-facing; the underlying `clips.clip_approved`/`clip_approved_at`/`clip_approved_by` columns, `clipApprove()`, and the `clip_approve` audit action keep their original names.
 

@@ -11,6 +11,8 @@ const HINTS: Record<PayoutType, string> = {
   base_pay_cpm:
     "Each post can earn both: fixed base pay plus CPM on its views, approved together from one analytics proof submitted 7 days after the post goes live.",
 };
+/** The same line for a campaign that has paused the 7-day wait before analytics proof. */
+const BASE_PAY_CPM_NO_WAIT = "Each post can earn both: fixed base pay plus CPM on its views, approved together from one analytics proof.";
 
 /**
  * Pay type + base pay amount + tier-1 minimum. The base pay fields show only when the type includes base
@@ -21,18 +23,21 @@ export function PayTypeFields({
   defaultAmount,
   defaultMinPct = 30,
   allowBaseOnly = true,
+  analyticsWait = true,
 }: {
   defaultType?: PayoutType;
   defaultAmount?: number | null;
   defaultMinPct?: number | null;
   allowBaseOnly?: boolean;
+  /** campaigns.require_analytics_wait; a new campaign always starts with the wait on. */
+  analyticsWait?: boolean;
 }) {
   const [type, setType] = React.useState<PayoutType>(defaultType);
   const types = (Object.keys(PAYOUT_TYPE_LABELS) as PayoutType[]).filter((t) => allowBaseOnly || t !== "base_pay" || defaultType === "base_pay");
   const basePay = type !== "cpm";
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="Pay type" hint={HINTS[type]} className="sm:col-span-2">
+      <Field label="Pay type" hint={type === "base_pay_cpm" && !analyticsWait ? BASE_PAY_CPM_NO_WAIT : HINTS[type]} className="sm:col-span-2">
         <Select name="payoutType" value={type} onChange={(e) => setType(e.currentTarget.value as PayoutType)} data-testid="payout-type">
           {types.map((t) => (
             <option key={t} value={t}>

@@ -18,7 +18,7 @@ const sql = postgres(process.env.DATABASE_URL!);
 
 async function main() {
   const rows = await sql`
-    select cl.id, cl.campaign_id, cl.status, cl.posted_at, cl.analytics_unlocked_early_at, c.name as campaign_name
+    select cl.id, cl.campaign_id, cl.status, cl.posted_at, cl.analytics_unlocked_early_at, c.name as campaign_name, c.require_analytics_wait
     from clips cl
     join campaigns c on c.id = cl.campaign_id
     where cl.status = 'awaiting_analytics'
@@ -29,7 +29,10 @@ async function main() {
   `;
 
   const targets = rows.filter((r) =>
-    analyticsGateState({ status: r.status, postedAt: r.posted_at, analyticsUnlockedEarlyAt: r.analytics_unlocked_early_at }).locked,
+    analyticsGateState(
+      { status: r.status, postedAt: r.posted_at, analyticsUnlockedEarlyAt: r.analytics_unlocked_early_at },
+      { requireAnalyticsWait: r.require_analytics_wait },
+    ).locked,
   );
   console.log(`Target set: ${targets.length} clip(s) across ${new Set(targets.map((t) => t.campaign_name)).size} campaign(s).`);
   const byCampaign = new Map<string, number>();

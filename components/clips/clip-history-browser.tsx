@@ -80,10 +80,13 @@ export function ClipHistoryBrowser({
   canReverseRejection = false,
   canMarkPaid = false,
   requireAnalyticsProof = true,
+  requireAnalyticsWait = true,
   singleProof = false,
 }: {
   /** false = this campaign pays on views alone (see campaigns.require_analytics_proof). */
   requireAnalyticsProof?: boolean;
+  /** false = the 7-day wait before analytics proof is paused: nothing is locked or needs a post date. */
+  requireAnalyticsWait?: boolean;
   /** Base pay + CPM campaign: one analytics proof, so Pending rows need the % box next to Analytics Approve. */
   singleProof?: boolean;
   campaignId: string;
@@ -207,7 +210,7 @@ export function ClipHistoryBrowser({
       ) : (
         <ul className="grid grid-cols-1 gap-2.5" data-testid="history-list">
           {rows.map(({ clip: c, creatorUsername, postNumber, creatorPostNumber }) => {
-            const gate = analyticsGateState(c);
+            const gate = analyticsGateState(c, { requireAnalyticsWait });
             return (
             <li key={c.id} data-testid="history-row">
               <Card innerClassName="flex flex-wrap items-center gap-4 p-4">

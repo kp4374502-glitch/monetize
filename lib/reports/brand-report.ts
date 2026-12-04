@@ -18,7 +18,7 @@ import { computeEconomics, effectiveViews, hasAnalyticsProof, usesSingleProof } 
  *    brandRate / the campaign's Base Rate. So brand CPM = creator CPM x (4 / 2), cap $300 -> $600.
  *  - Base pay at the real amount (same for brand and creators).
  *  - NO creator identity: post # and link only, same rule as the in-app Brand view.
- *  - One analytics proof column: the 7-day analytics proof (which also decides base pay).
+ *  - One analytics proof column: the post's analytics proof (which also decides base pay).
  */
 
 export type BrandReportSheet = "posts" | "summary" | "daily";
