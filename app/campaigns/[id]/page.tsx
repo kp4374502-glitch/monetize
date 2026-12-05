@@ -5,7 +5,7 @@ import { requireUserId } from "@/lib/auth/ensure-user";
 import { getCampaignForUser, getRoleForCampaign } from "@/lib/auth/roles";
 import { getJoinableCampaign, listAssignableUsernames, listBrands, listInviteLinks, listMods } from "@/lib/campaigns/service";
 import { JoinCampaignCard } from "@/components/campaigns/join-campaign-card";
-import { CREATOR_ROSTER_LIMIT, getBrandClipFeed, getClipHistory, getCreatorClips, getCreatorRoster, getReviewQueue } from "@/lib/clips/service";
+import { CREATOR_ROSTER_LIMIT, getBrandClipFeed, getCampaignBudget, getClipHistory, getCreatorClips, getCreatorRoster, getReviewQueue } from "@/lib/clips/service";
 import { CreatorRoster } from "@/components/clips/creator-roster";
 import { CreatorClips } from "@/components/clips/creator-clips";
 import { ReviewQueue } from "@/components/clips/review-queue";
@@ -76,6 +76,12 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
     ...c,
     posts: c.posts.map((p) => ({ ...p, createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString() })),
   }));
+
+  // Everyone on the campaign sees the Budget card. Reviewers' figures are already loaded above.
+  const budget =
+    history && queue
+      ? { paid: history.totals.paid, owed: history.totals.owed, pendingCount: queue.pending.length, views: history.totals.views }
+      : await getCampaignBudget(userId, id);
 
   // Creator stat cards come from their own clip list (no extra query).
   const myViews = myClips.reduce((n, c) => n + effectiveViews(c), 0);
@@ -150,6 +156,14 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
           </Card>
         </section>
       )}
+      <CampaignPulse
+        totalBudget={campaign.totalBudget}
+        paid={budget.paid}
+        approvedUnpaid={budget.owed}
+        pendingCount={budget.pendingCount}
+        views={role === "creator" ? null : budget.views}
+        showTopUpWarning={canInvite}
+      />
       {role === "creator" && (
         <div className="grid grid-cols-3 gap-3" data-testid="totals">
           <StatCard label="Posts" value={myClips.length.toLocaleString()} />
@@ -157,16 +171,6 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
           <StatCard label="Earned" value={money(myEarned)} emphasis />
         </div>
       )}
-      {history && queue && (
-        <CampaignPulse
-          totalBudget={Number(campaign.totalBudget)}
-          budgetSpent={Number(campaign.budgetSpent)}
-          views={history.totals.views}
-          owed={Number(history.totals.owed)}
-          pendingCount={queue.pending.length}
-        />
-      )}
-
       {history && queue && (
         <div className={"grid grid-cols-2 gap-3 " + (panelChannels ? "sm:grid-cols-3" : "lg:grid-cols-5")} data-testid="totals">
           <StatCard label="Paid so far" value={money(history.totals.paid)} valueTestId="total-paid" emphasis />

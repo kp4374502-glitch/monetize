@@ -89,9 +89,9 @@ export async function getRoleForCampaign(userId: string, campaignId: string): Pr
 /**
  * Throws if `userId` does not hold at least `minimumRole` on `campaignId`.
  * Role ranking: owner > admin > mod > brand > creator. Use this at the top of every Server Action.
- * No code checks a "creator" minimum (creator-only actions are self-scoped by campaign_creators
- * membership instead, e.g. submitClip), so brand outranking creator here never grants brand access
- * to anything creator-specific.
+ * A "creator" minimum means "any role on this campaign" (the Budget card's totals). Creator-only
+ * actions are self-scoped by campaign_creators membership instead (e.g. submitClip), so brand
+ * outranking creator here never grants brand access to anything creator-specific.
  */
 const ROLE_RANK: Record<Exclude<Role, null>, number> = {
   owner: 3,

@@ -1140,6 +1140,20 @@ export async function getClipHistory(actorId: string, campaignId: string) {
     for (const e of events) if (!rejecters.has(e.clipId)) rejecters.set(e.clipId, e.username);
   }
 
+  const totals = await campaignMoneyTotals(campaignId);
+  const nums = await loadPostNumbers(campaignId);
+  return {
+    paid: withReviewerNumbers(paid, nums),
+    rejected: withReviewerNumbers(
+      rejectedRows.map((r) => ({ ...r, rejectedBy: rejecters.get(r.clip.id) ?? null })),
+      nums,
+    ),
+    totals,
+  };
+}
+
+/** One campaign's money and views, summed in SQL. Callers check the actor's role first. */
+async function campaignMoneyTotals(campaignId: string) {
   const [totals] = await db
     .select({
       // Money that actually went out, so it matches campaigns.budget_spent: a paid post that was later
@@ -1154,21 +1168,33 @@ export async function getClipHistory(actorId: string, campaignId: string) {
     .from(clips)
     .where(eq(clips.campaignId, campaignId));
 
-  const nums = await loadPostNumbers(campaignId);
+  // Paid/owed include base pay (both lines are real money); basePay* break it out for display.
   return {
-    paid: withReviewerNumbers(paid, nums),
-    rejected: withReviewerNumbers(
-      rejectedRows.map((r) => ({ ...r, rejectedBy: rejecters.get(r.clip.id) ?? null })),
-      nums,
-    ),
-    // Paid/owed include base pay (both lines are real money); basePay* break it out for display.
-    totals: {
-      paid: (Number(totals.paid) + Number(totals.basePaid)).toFixed(2),
-      owed: (Number(totals.owed) + Number(totals.baseOwed)).toFixed(2),
-      basePaid: Number(totals.basePaid).toFixed(2),
-      baseOwed: Number(totals.baseOwed).toFixed(2),
-      views: Number(totals.views),
-    },
+    paid: (Number(totals.paid) + Number(totals.basePaid)).toFixed(2),
+    owed: (Number(totals.owed) + Number(totals.baseOwed)).toFixed(2),
+    basePaid: Number(totals.basePaid).toFixed(2),
+    baseOwed: Number(totals.baseOwed).toFixed(2),
+    views: Number(totals.views),
+  };
+}
+
+/**
+ * The Budget card's figures for anyone with a role on THIS campaign, creators and brand viewers
+ * included: campaign-wide sums and a count only, never a post or a person. Views feed Effective CPM,
+ * which creators are not shown, so they come back null for a creator.
+ */
+export async function getCampaignBudget(actorId: string, campaignId: string) {
+  const role = await requireRole(actorId, campaignId, "creator");
+  const totals = await campaignMoneyTotals(campaignId);
+  const [waiting] = await db
+    .select({ n: count() })
+    .from(clips)
+    .where(and(eq(clips.campaignId, campaignId), inArray(clips.status, ["pending", "awaiting_analytics"]), isNull(clips.deletedAt)));
+  return {
+    paid: totals.paid,
+    owed: totals.owed,
+    pendingCount: Number(waiting.n),
+    views: role === "creator" ? null : totals.views,
   };
 }
 

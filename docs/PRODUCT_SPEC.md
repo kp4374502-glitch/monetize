@@ -183,7 +183,7 @@ Unlike Admin, a Mod is **not** automatic across campaigns — they must be expli
 
 - Can see *why* a clip was rejected — the Admin/Mod's reason text is shown, not just a rejected status.
 - Cannot see the campaign's payout formula (Base Rate/Divisor) — only their own resulting earnings per clip.
-- Cannot see the campaign's Total Budget or how much remains.
+- Sees the campaign's **Budget card** (Total Budget, spent, remaining; see "Budget card" below) — but **not** its Effective CPM, any other creator's posts or figures, or who submitted anything.
 - Can see the campaign's View Minimum and other rules up front (not just discovered via warnings).
 
 **Money**
@@ -205,6 +205,7 @@ Read-only, per-campaign viewer for the brand whose campaign it is — not the sa
 - View the full list of submitted clips across every status (pending, approved, rejected, paid, awaiting analytics) for that campaign.
 - Click into each clip's own post link to view the actual post.
 - View aggregate stats: Total Views, Approved Views, Paid so far, and Total Clips Posted (every submitted clip, any status).
+- See the campaign's **Budget card**, Effective CPM included (see "Budget card" below).
 
 **Cannot**
 
@@ -411,6 +412,18 @@ A campaign can opt out of analytics (`campaigns.require_analytics_proof = false`
 - Only the Owner can switch a campaign over (`disableAnalyticsProof`). It moves every post still stuck awaiting analytics into the review queue and re-prices the unpaid, non-rejected ones from their current views; **paid posts are never touched.** There is deliberately no switch back: re-enabling proof would zero the payout of any approved-but-unpaid post that never had proof, and that needs a business decision first.
 
 Once a campaign's Total Budget is fully spent, no further clips are approved or paid out on it — the Owner/Admin sees remaining budget and can raise the cap or close the campaign.
+
+### Budget card
+
+On the campaign page, for **everyone on the campaign** (Dec 2026; creators previously saw no budget figures).
+
+- **Spent = paid + approved-but-not-yet-paid** (CPM payout and base pay alike), so committed money is visible before it is paid. Remaining = Total Budget − spent, never below 0. The bar has a solid segment (paid) and a lighter one (approved, not paid); it stops at 100% and the label reads "Budget fully committed".
+- Under it: remaining, approved not yet paid, posts still to review (a count only), and % of budget used.
+- **Effective CPM** = spent ÷ (all posts' views ÷ 1,000). Shown to Owner, Admin, Mod and Brand; **never to creators**.
+- The "top it up" warning (committed ≥ 90%) is for Owner, Admin and Mod only.
+- Hidden when the campaign has no budget (zero or missing).
+- Display only: it changes no approval or payment rule. The cap is still enforced against money already **paid** (`budget_spent`), so approved-but-unpaid money can add up to more than the budget.
+- Arithmetic: `budgetSummary` (`lib/campaigns/budget.ts`); data: `getCampaignBudget` (`lib/clips/service.ts`), the same sums as the reviewer dashboard.
 
 ## Fraud prevention & rate limits
 
