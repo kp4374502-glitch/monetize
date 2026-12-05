@@ -17,6 +17,9 @@ const config: Config = {
         // Flat amber on purpose (same stop twice): solid accent, no gradient fills.
         "gold-gradient": "linear-gradient(135deg, #ffb433, #ffb433)",
       },
+      // The Budget card's bar fills from empty once, on load (used behind motion-safe:).
+      keyframes: { "grow-width": { from: { width: "0%" } } },
+      animation: { "grow-width": "grow-width 800ms ease-out" },
       fontFamily: {
         sans: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
         // No serif in the UI any more: the old serif slot resolves to the same sans (Manrope).
