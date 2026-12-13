@@ -12,8 +12,6 @@ import * as campaignSvc from "@/lib/campaigns/service";
 import * as svc from "@/lib/clips/service";
 import * as basePay from "@/lib/clips/base-pay";
 
-const LEGACY_SUBMITTED_AT = new Date("2026-11-20T12:00:00Z");
-
 process.env.SCRAPECREATORS_API_KEY = "test-key";
 
 /**
@@ -40,12 +38,8 @@ const postedFetch = (minutes: number | null, views = 6000) =>
       },
     }),
   })) as unknown as typeof fetch;
-const submit = async (campaignId: string, minutes: number | null = 5) => {
-  const { clip } = await svc.submitClip("c1", campaignId, tiktok(), { fetchImpl: postedFetch(minutes), sleep });
-  // Dated before the Dec 2026 pay rules, so these tests keep exercising the terms they were written for.
-  await db.update(clips).set({ submittedAt: LEGACY_SUBMITTED_AT }).where(eq(clips.id, clip.id));
-  return clip;
-};
+const submit = async (campaignId: string, minutes: number | null = 5) =>
+  (await svc.submitClip("c1", campaignId, tiktok(), { fetchImpl: postedFetch(minutes), sleep })).clip;
 const row = async (id: string) => (await db.select().from(clips).where(eq(clips.id, id)))[0];
 
 async function campaign(name: string, extra: Record<string, unknown> = {}) {

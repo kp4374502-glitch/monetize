@@ -74,12 +74,8 @@ const igFetch = (isVideo: boolean, views: number, likes = 40, postedDaysAgo: num
   (async () => ({ ok: true, status: 200, json: async () => igBody(isVideo, views, likes, postedDaysAgo) })) as unknown as typeof fetch;
 const igOpts = (isVideo: boolean, views = 0, likes = 40) => ({ fetchImpl: igFetch(isVideo, views, likes), sleep, enforceSubmissionWindow: false });
 
-// Dated before the Dec 2026 pay rules, so these tests keep exercising the terms they were written for.
-let legacyTick = 0;
 async function makeClip(creator: string, campaignId = camp, views = 5000) {
   const { clip } = await svc.submitClip(creator, campaignId, tiktok(), opts(views));
-  // One second apart, so submission order (post numbers, history sort) is unchanged.
-  await db.update(clips).set({ submittedAt: new Date(Date.UTC(2026, 10, 20, 12) + ++legacyTick * 1000) }).where(eq(clips.id, clip.id));
   return clip;
 }
 
