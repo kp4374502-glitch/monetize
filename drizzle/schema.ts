@@ -310,11 +310,6 @@ export const clips = pgTable(
     divisorOverride: numeric("divisor_override", { precision: 10, scale: 4 }),
     maxPayPerPostOverride: numeric("max_pay_per_post_override", { precision: 10, scale: 2 }),
     viewMinimumOverride: integer("view_minimum_override"),
-    // Base-pay terms pinned on posts submitted before the Dec 2026 pay rules (NEW_PAY_RULES_FROM in
-    // lib/clips/rules.ts), so changing the campaign's base pay amount or tier-1 minimum never reprices
-    // them. Null = follow the campaign. Filled once by docs/migrations/2026-12-new-pay-rules.sql.
-    basePayAmountOverride: numeric("base_pay_amount_override", { precision: 10, scale: 2 }),
-    basePayMinTier1Override: numeric("base_pay_min_tier1_override", { precision: 5, scale: 2 }),
     // Two-step approval: a pure content/eligibility check (guidelines, brand integration, CTA) —
     // independent of `status`, the 7-day analytics gate, and payout math. Settable any time,
     // including while still `awaiting_analytics` and before any proof exists. Never reset by a

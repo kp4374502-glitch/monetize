@@ -12,8 +12,6 @@ import * as campaignSvc from "@/lib/campaigns/service";
 import * as svc from "@/lib/clips/service";
 import * as basePay from "@/lib/clips/base-pay";
 
-const LEGACY_SUBMITTED_AT = new Date("2026-11-20T12:00:00Z");
-
 process.env.SCRAPECREATORS_API_KEY = "test-key";
 
 /**
@@ -34,12 +32,8 @@ const fetchPostedMinutesAgo = (views: number, m: number) =>
       aweme_detail: { statistics: { play_count: views, digg_count: 3 }, desc: "x", video: { cover: { url_list: [] } }, create_time: minutesAgo(m) },
     }),
   })) as unknown as typeof fetch;
-// Posts are dated before the Dec 2026 pay rules, so these tests keep exercising the terms they were written for.
-const submit = async (creator: string, campaignId: string, views = 100) => {
-  const r = await svc.submitClip(creator, campaignId, tiktok(), { fetchImpl: fetchPostedMinutesAgo(views, 10), sleep: async () => {} });
-  await db.update(clips).set({ submittedAt: LEGACY_SUBMITTED_AT }).where(eq(clips.id, r.clip.id));
-  return r;
-};
+const submit = (creator: string, campaignId: string, views = 100) =>
+  svc.submitClip(creator, campaignId, tiktok(), { fetchImpl: fetchPostedMinutesAgo(views, 10), sleep: async () => {} });
 
 async function campaign(name: string, pay: Record<string, unknown>) {
   const c = await campaignSvc.createCampaign("owner", { ...validCampaign, name, baseRate: 2, maxPayPerPost: 300, ...pay });

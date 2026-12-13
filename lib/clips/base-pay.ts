@@ -5,7 +5,7 @@ import { campaigns, clipReviewEvents, clips } from "../../drizzle/schema";
 import { requireRole } from "../auth/roles";
 import { notify } from "../notifications";
 import { isValidProofUrl } from "./url";
-import { basePayDecision, effectiveViews, hasBasePay, roleCanMarkPaid, roleCanOverride, usesSingleProof, wouldExceedBudget } from "./rules";
+import { basePayDecision, hasBasePay, roleCanMarkPaid, roleCanOverride, usesSingleProof, wouldExceedBudget } from "./rules";
 
 /**
  * Base pay — the fixed per-post amount on campaigns whose payout_type is "base_pay" or "base_pay_cpm"
@@ -106,8 +106,9 @@ export async function reviewBasePay(actorId: string, campaignId: string, clipId:
     throw new Error("Access denied: only an Admin or Owner can change another reviewer's base pay decision.");
   }
 
-  const { amount, minPct } = basePayTerms(clip, campaign);
-  const decision = basePayDecision(tier1Pct, minPct, postForRule(clip));
+  const amount = Number(campaign.basePayAmount ?? 0);
+  const minPct = Number(campaign.basePayMinTier1Pct ?? 0);
+  const decision = basePayDecision(tier1Pct, minPct);
   if (decision.approved && amount <= 0) throw new Error("This campaign's base pay amount isn't set.");
   if (decision.approved && wouldExceedBudget(campaign.budgetSpent, amount, campaign.totalBudget)) {
     throw new Error("This base pay would exceed the campaign's total budget.");
@@ -150,32 +151,10 @@ export async function reviewBasePay(actorId: string, campaignId: string, clipId:
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/**
- * The base pay amount and tier-1 minimum that apply to one post: its pinned terms if it has them (posts
- * from before the Dec 2026 rules), else the campaign's current ones.
- */
-export function basePayTerms(
-  clip: Pick<Clip, "basePayAmountOverride" | "basePayMinTier1Override">,
-  campaign: Pick<Campaign, "basePayAmount" | "basePayMinTier1Pct">,
-): { amount: number; minPct: number } {
-  return {
-    amount: Number(clip.basePayAmountOverride ?? campaign.basePayAmount ?? 0),
-    minPct: Number(clip.basePayMinTier1Override ?? campaign.basePayMinTier1Pct ?? 0),
-  };
-}
-
-/** The post facts the Dec 2026 base pay rules read: views (manual count wins), likes and submission date. */
-const postForRule = (clip: Pick<Clip, "views" | "manualViews" | "likes" | "submittedAt">) => ({
-  views: effectiveViews(clip),
-  likes: clip.likes,
-  submittedAt: clip.submittedAt,
-});
-
 /** What base pay would be added to the post if it were decided at this tier-1 % now (0 if none, or already credited). */
 export function basePayToAdd(clip: Clip, campaign: Campaign, tier1Pct: number): number {
   if (clip.basePayPaidStatus === "paid" || clip.basePayStatus === "approved") return 0;
-  const { amount, minPct } = basePayTerms(clip, campaign);
-  return basePayDecision(tier1Pct, minPct, postForRule(clip)).approved ? amount : 0;
+  return basePayDecision(tier1Pct, Number(campaign.basePayMinTier1Pct ?? 0)).approved ? Number(campaign.basePayAmount ?? 0) : 0;
 }
 
 /**
@@ -189,8 +168,8 @@ export async function decideBasePayFromAnalytics(
   { actorId, clip, campaign, tier1Pct }: { actorId: string; clip: Clip; campaign: Campaign; tier1Pct: number },
 ): Promise<string> {
   if (clip.basePayPaidStatus === "paid") return "";
-  const { amount, minPct } = basePayTerms(clip, campaign);
-  const decision = basePayDecision(tier1Pct, minPct, postForRule(clip));
+  const amount = Number(campaign.basePayAmount ?? 0);
+  const decision = basePayDecision(tier1Pct, Number(campaign.basePayMinTier1Pct ?? 0));
   if (decision.approved && amount <= 0) throw new Error("This campaign's base pay amount isn't set.");
   // A post already credited keeps the amount snapshotted then, even if the campaign's amount changed since.
   const credited = clip.basePayStatus === "approved" && clip.basePayAmount ? clip.basePayAmount : amount.toFixed(2);
