@@ -19,11 +19,26 @@ export interface EconomicsInput {
     /** campaigns.require_analytics_proof. Omitted = true (the original, proof-gated behaviour). */
     requireAnalyticsProof?: boolean;
   };
+  /** When the post was submitted. Posts on/after NEW_PAY_RULES_FROM get the Dec 2026 CPM tier-1 minimum. */
+  submittedAt?: Date | null;
 }
 
 export type Economics =
-  | { eligible: false; reason: "no_proof" | "no_pct" | "below_view_minimum" }
+  | { eligible: false; reason: "no_proof" | "no_pct" | "below_view_minimum" | "below_tier1_minimum" }
   | { eligible: true; cpm: string; earnings: string; payout: string };
+
+/**
+ * Dec 2026 pay rules. Posts submitted on or after NEW_PAY_RULES_FROM follow them; older posts keep the
+ * terms they were submitted under (their base pay terms are pinned on the clip, see the migration).
+ *   Base pay: at least NEW_BASE_PAY_MIN_VIEWS views and NEW_BASE_PAY_MIN_ENGAGEMENT_PCT likes-to-views,
+ *             plus the tier-1 minimum.
+ *   CPM:      at least NEW_CPM_MIN_TIER1_PCT tier-1 audience; below that the post earns no CPM.
+ */
+export const NEW_PAY_RULES_FROM = new Date("2026-12-01T00:00:00Z");
+export const NEW_BASE_PAY_MIN_VIEWS = 500;
+export const NEW_BASE_PAY_MIN_ENGAGEMENT_PCT = 1;
+export const NEW_CPM_MIN_TIER1_PCT = 40;
+export const usesNewPayRules = (submittedAt: Date): boolean => submittedAt.getTime() >= NEW_PAY_RULES_FROM.getTime();
 
 /**
  * The Qualifying Audience % used when a campaign doesn't collect analytics (require_analytics_proof
@@ -49,6 +64,9 @@ export function computeEconomics(i: EconomicsInput): Economics {
     if (i.qualifyingAudiencePct === null) return { eligible: false, reason: "no_pct" };
   }
   if (i.views < i.campaign.viewMinimum) return { eligible: false, reason: "below_view_minimum" };
+  if (needsAnalytics && i.submittedAt && usesNewPayRules(i.submittedAt) && i.qualifyingAudiencePct! < NEW_CPM_MIN_TIER1_PCT) {
+    return { eligible: false, reason: "below_tier1_minimum" };
+  }
 
   const r = calculatePayout({
     qualifyingAudiencePct: needsAnalytics ? i.qualifyingAudiencePct! : NO_ANALYTICS_QUALIFYING_PCT,
@@ -281,14 +299,32 @@ export const PAYOUT_TYPE_LABELS: Record<PayoutType, string> = {
 };
 
 /**
- * A post qualifies for base pay when its tier-1 (US, UK, Canada, Australia) audience is AT LEAST the
- * campaign's minimum — exactly 30% with a 30% minimum qualifies. No view minimum applies.
+ * A post qualifies for base pay when its tier-1 audience is AT LEAST the minimum — exactly 30% with a
+ * 30% minimum qualifies. Posts submitted on/after NEW_PAY_RULES_FROM also need NEW_BASE_PAY_MIN_VIEWS
+ * views and a likes-to-views rate of at least NEW_BASE_PAY_MIN_ENGAGEMENT_PCT. Older posts have no view
+ * minimum, as before.
  */
-export function basePayDecision(tier1Pct: number, minTier1Pct: number): { approved: true } | { approved: false; reason: string } {
+export function basePayDecision(
+  tier1Pct: number,
+  minTier1Pct: number,
+  post?: { views: number; likes: number; submittedAt: Date },
+): { approved: true } | { approved: false; reason: string } {
+  if (post && usesNewPayRules(post.submittedAt)) {
+    if (post.views < NEW_BASE_PAY_MIN_VIEWS) {
+      return { approved: false, reason: `Post has ${post.views} views, below the ${NEW_BASE_PAY_MIN_VIEWS} needed for base pay.` };
+    }
+    const engagementPct = (post.likes / post.views) * 100;
+    if (engagementPct < NEW_BASE_PAY_MIN_ENGAGEMENT_PCT) {
+      return {
+        approved: false,
+        reason: `Engagement is ${engagementPct.toFixed(2)}%, below the ${NEW_BASE_PAY_MIN_ENGAGEMENT_PCT}% needed for base pay.`,
+      };
+    }
+  }
   if (tier1Pct >= minTier1Pct) return { approved: true };
   return {
     approved: false,
-    reason: `Tier-1 audience (US, UK, Canada, Australia) is ${tier1Pct}%, below the ${minTier1Pct}% needed for base pay.`,
+    reason: `Tier-1 audience is ${tier1Pct}%, below the ${minTier1Pct}% needed for base pay.`,
   };
 }
 

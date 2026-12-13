@@ -85,6 +85,7 @@ function economicsColumns(
     | "divisorOverride"
     | "maxPayPerPostOverride"
     | "viewMinimumOverride"
+    | "submittedAt"
   >,
   campaign: Campaign,
 ) {
@@ -93,6 +94,7 @@ function economicsColumns(
     qualifyingAudiencePct: clip.qualifyingAudiencePct === null ? null : Number(clip.qualifyingAudiencePct),
     videoProofUrl: clip.videoProofUrl,
     analyticsScreenshotPathname: clip.analyticsScreenshotPathname,
+    submittedAt: clip.submittedAt,
     campaign: {
       // Each term: the post's own pinned value, if it has one, else the campaign's current value.
       baseRate: Number(clip.baseRateOverride ?? campaign.baseRate),
@@ -214,6 +216,7 @@ export async function submitClip(
             divisorOverride: null,
             maxPayPerPostOverride: null,
             viewMinimumOverride: null,
+            submittedAt: new Date(),
           },
           campaign,
         ),
