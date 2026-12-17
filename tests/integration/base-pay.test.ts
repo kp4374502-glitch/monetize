@@ -192,6 +192,22 @@ describe("Base pay + CPM post (Wayinvideo): one analytics proof, one Analytics A
     expect(await row(id)).toMatchObject({ status: "rejected", basePayStatus: "approved", basePayAmount: "30.00", basePayPaidStatus: "paid" });
   });
 
+  it("a post can be approved with no amount, and then the Admin/Owner sets its amount per post", async () => {
+    const c = await campaign("Per post", { payoutType: "base_pay_cpm", basePayMinTier1Pct: 30 }); // no campaign amount
+    const id = await ready(c.id, 40);
+    await svc.reviewClip("mod", c.id, id, { action: "approve" }); // Analytics Approve, with no campaign amount
+    expect(await row(id)).toMatchObject({ status: "approved", basePayStatus: "approved", basePayAmount: null, basePayTier1Pct: "40.00" });
+    await expect(basePay.setBasePayAmount("mod", c.id, id, 45)).rejects.toThrow(/Access denied/);
+    await expect(basePay.setBasePayAmount("owner", c.id, id, 0)).rejects.toThrow(/more than \$0/);
+    await expect(basePay.markBasePayPaid("owner", c.id, id)).rejects.toThrow(/amount hasn't been set/);
+    await basePay.setBasePayAmount("owner", c.id, id, 45);
+    expect(await row(id)).toMatchObject({ basePayStatus: "approved", basePayAmount: "45.00" });
+    await basePay.markBasePayPaid("owner", c.id, id);
+    expect((await db.select().from(campaigns).where(eq(campaigns.id, c.id)))[0].budgetSpent).toBe("45.00");
+    await expect(basePay.setBasePayAmount("owner", c.id, id, 50)).rejects.toThrow(/already been paid/);
+    expect(await row(id)).toMatchObject({ basePayAmount: "45.00", basePayPaidStatus: "paid" });
+  });
+
   it("refuses an approval whose base pay + CPM would exceed the budget, changing nothing", async () => {
     const c = await campaign("Wayin budget", { ...wayin, totalBudget: 35 });
     const id = await ready(c.id, 60); // CPM $12 fits, $12 + $30 does not

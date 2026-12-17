@@ -4,7 +4,7 @@ import { ActionForm } from "@/components/action-form";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { attachBasePayProofAction, markBasePayPaidAction, reviewBasePayAction } from "@/app/campaigns/clip-actions";
+import { attachBasePayProofAction, markBasePayPaidAction, reviewBasePayAction, setBasePayAmountAction } from "@/app/campaigns/clip-actions";
 import { hasAnalyticsProof, postEarnings, type PayoutType } from "@/lib/clips/rules";
 import { money, type ClipRow } from "./clip-parts";
 
@@ -96,6 +96,25 @@ export function BasePayReviewLine({
         </ActionForm>
       )}
       {canMarkPaid && clip.basePayStatus === "approved" && clip.basePayPaidStatus === "unpaid" && (
+        <ActionForm action={setBasePayAmountAction.bind(null, campaignId, clip.id)} className="mt-2 flex flex-wrap items-center gap-2">
+          <Input
+            name="amount"
+            type="number"
+            min={0.01}
+            step="0.01"
+            required
+            defaultValue={clip.basePayAmount === null ? undefined : Number(clip.basePayAmount)}
+            placeholder="Amount $"
+            aria-label="Base pay amount ($)"
+            className="w-32"
+            data-testid="base-pay-amount-set"
+          />
+          <Button type="submit" size="sm" variant="outline" data-testid="base-pay-amount-save">
+            {clip.basePayAmount === null ? "Set amount" : "Update amount"}
+          </Button>
+        </ActionForm>
+      )}
+      {canMarkPaid && clip.basePayStatus === "approved" && clip.basePayPaidStatus === "unpaid" && (
         <ActionForm action={markBasePayPaidAction.bind(null, campaignId, clip.id)} className="mt-2">
           <Button type="submit" size="sm" data-testid="base-pay-mark-paid">
             Mark base pay paid
@@ -128,7 +147,15 @@ export function BasePayCreatorLine({
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-semibold">Base pay</span>
         <Status clip={clip} singleProof={singleProof} />
-        <span className="ml-auto font-medium text-gold-light">{clip.basePayStatus === "approved" ? money(clip.basePayAmount) : terms.amount === null ? BASE_PAY_SET_BY_TEAM : `$${terms.amount.toFixed(2)}`}</span>
+        <span className="ml-auto font-medium text-gold-light">
+          {clip.basePayStatus === "approved"
+            ? clip.basePayAmount === null
+              ? BASE_PAY_SET_BY_TEAM
+              : money(clip.basePayAmount)
+            : terms.amount === null
+              ? BASE_PAY_SET_BY_TEAM
+              : `$${terms.amount.toFixed(2)}`}
+        </span>
       </div>
       {clip.basePayStatus === "approved" ? (
         <p className="mt-1.5 flex items-center gap-1.5 text-xs text-green-400">

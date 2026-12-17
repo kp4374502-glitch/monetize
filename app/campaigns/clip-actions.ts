@@ -95,6 +95,10 @@ export const attachBasePayProofAction = async (campaignId: string, clipId: strin
 export const reviewBasePayAction = async (campaignId: string, clipId: string, _p: ActionState, fd: FormData) =>
   run(campaignId, (u) => basePay.reviewBasePay(u, campaignId, clipId, text(fd, "tier1Pct")));
 
+/** Admin/Owner: set one approved post's base pay amount (the per-post box; see basePay.setBasePayAmount). */
+export const setBasePayAmountAction = async (campaignId: string, clipId: string, _p: ActionState, fd: FormData) =>
+  run(campaignId, (u) => basePay.setBasePayAmount(u, campaignId, clipId, text(fd, "amount")));
+
 /** Owner/Admin: mark a post's approved base pay as paid. */
 export const markBasePayPaidAction = async (campaignId: string, clipId: string, _p: ActionState, _fd: FormData) =>
   run(campaignId, (u) => basePay.markBasePayPaid(u, campaignId, clipId));
