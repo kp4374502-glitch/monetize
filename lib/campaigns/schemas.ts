@@ -104,26 +104,22 @@ export const campaignBriefSchema = z.object({
 export const PAYOUT_TYPES = ["cpm", "base_pay", "base_pay_cpm"] as const;
 
 /**
- * How the campaign pays (lib/clips/rules.ts PayoutType). Base pay needs an amount above $0 and the
- * tier-1 minimum (default 30%) a post's audience must reach for it. On CPM-only both are cleared.
+ * How the campaign pays (lib/clips/rules.ts PayoutType). Base pay's amount is optional: left blank it
+ * reads "Set by team" on Explore, and no post can be base-pay approved until an Admin/Owner enters it.
+ * When entered it must be more than $0. The tier-1 minimum (default 30%) a post's audience must reach
+ * for base pay. On CPM-only both are cleared.
  */
-export const payTypeSchema = z
-  .object({
-    payoutType: z.enum(PAYOUT_TYPES).default("cpm"),
-    basePayAmount: z.preprocess(
-      (v) => (v === "" || v === null ? undefined : v),
-      z.coerce.number({ error: "Base pay must be a number" }).positive("Base pay must be more than $0").optional(),
-    ),
-    basePayMinTier1Pct: z.preprocess(
-      (v) => (v === "" || v === null ? undefined : v),
-      z.coerce.number({ error: "Tier-1 minimum must be a number" }).min(0, "Must be 0–100").max(100, "Must be 0–100").default(30),
-    ),
-  })
-  .superRefine((v, ctx) => {
-    if (v.payoutType !== "cpm" && v.basePayAmount === undefined) {
-      ctx.addIssue({ code: "custom", path: ["basePayAmount"], message: "Enter the base pay per approved post" });
-    }
-  });
+export const payTypeSchema = z.object({
+  payoutType: z.enum(PAYOUT_TYPES).default("cpm"),
+  basePayAmount: z.preprocess(
+    (v) => (v === "" || v === null ? undefined : v),
+    z.coerce.number({ error: "Base pay must be a number" }).positive("Base pay must be more than $0").optional(),
+  ),
+  basePayMinTier1Pct: z.preprocess(
+    (v) => (v === "" || v === null ? undefined : v),
+    z.coerce.number({ error: "Tier-1 minimum must be a number" }).min(0, "Must be 0–100").max(100, "Must be 0–100").default(30),
+  ),
+});
 
 export const createCampaignSchema = campaignFieldsSchema.extend(campaignBriefSchema.shape).and(payTypeSchema);
 export const updateCampaignSchema = campaignFieldsSchema;

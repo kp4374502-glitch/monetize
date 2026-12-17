@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { CampaignCover } from "./cover-art";
 import { PlatformIcons } from "./platform-icon";
 import { ageLabel, compactCount, compactMoney, rateLabel } from "./format";
+import { BASE_PAY_SET_BY_TEAM } from "@/lib/clips/rules";
 
 /**
  * The Discover campaign card, laid out like the reference: cover art on top, then a body of
@@ -75,8 +76,14 @@ export function CampaignCard({ campaign, className }: { campaign: DiscoverCampai
             >
               {campaign.payoutType !== "cpm" && (
                 <>
-                  {compactMoney(campaign.basePayAmount ?? 0)}
-                  <span className="font-medium opacity-80">/post</span>
+                  {campaign.basePayAmount == null ? (
+                    BASE_PAY_SET_BY_TEAM
+                  ) : (
+                    <>
+                      {compactMoney(campaign.basePayAmount)}
+                      <span className="font-medium opacity-80">/post</span>
+                    </>
+                  )}
                   {campaign.payoutType === "base_pay_cpm" && <span className="font-medium opacity-80"> + </span>}
                 </>
               )}

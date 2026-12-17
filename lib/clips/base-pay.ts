@@ -27,6 +27,8 @@ type Campaign = typeof campaigns.$inferSelect;
 type Clip = typeof clips.$inferSelect;
 
 const NOT_BASE_PAY = "This campaign doesn't pay base pay.";
+/** Base pay approvals wait until an Admin/Owner has set the campaign's amount (it shows as "Set by team"). */
+const BASE_PAY_NOT_SET = "This campaign's base pay amount hasn't been set yet. An Admin or Owner needs to enter it under Pay type first.";
 const singleProofMessage = (c: Pick<Campaign, "requireAnalyticsWait">) =>
   `This campaign uses one analytics proof: it's ${c.requireAnalyticsWait ? "submitted 7 days after the post goes live and " : ""}approved with Analytics Approve.`;
 
@@ -109,7 +111,7 @@ export async function reviewBasePay(actorId: string, campaignId: string, clipId:
   const amount = Number(campaign.basePayAmount ?? 0);
   const minPct = Number(campaign.basePayMinTier1Pct ?? 0);
   const decision = basePayDecision(tier1Pct, minPct);
-  if (decision.approved && amount <= 0) throw new Error("This campaign's base pay amount isn't set.");
+  if (decision.approved && amount <= 0) throw new Error(BASE_PAY_NOT_SET);
   if (decision.approved && wouldExceedBudget(campaign.budgetSpent, amount, campaign.totalBudget)) {
     throw new Error("This base pay would exceed the campaign's total budget.");
   }
@@ -170,7 +172,7 @@ export async function decideBasePayFromAnalytics(
   if (clip.basePayPaidStatus === "paid") return "";
   const amount = Number(campaign.basePayAmount ?? 0);
   const decision = basePayDecision(tier1Pct, Number(campaign.basePayMinTier1Pct ?? 0));
-  if (decision.approved && amount <= 0) throw new Error("This campaign's base pay amount isn't set.");
+  if (decision.approved && amount <= 0) throw new Error(BASE_PAY_NOT_SET);
   // A post already credited keeps the amount snapshotted then, even if the campaign's amount changed since.
   const credited = clip.basePayStatus === "approved" && clip.basePayAmount ? clip.basePayAmount : amount.toFixed(2);
 

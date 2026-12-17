@@ -299,9 +299,15 @@ export function postEarnings(clip: { status: string; payout: string | null; base
   return { basePay, cpm, total: basePay + cpm };
 }
 
-/** "$30/post + $2.00/1K views", "$30/post" or "$2.00/1K views" — a campaign's pay on Explore and the Join screen. */
+/** Shown wherever a campaign's base pay amount is blank: an Admin/Owner enters it under Pay type. */
+export const BASE_PAY_SET_BY_TEAM = "Set by team";
+
+/** "$30/post + $2.00/1K views", "Set by team + $2.00/1K views" or "$2.00/1K views" — a campaign's pay on Explore and the Join screen. */
 export function payLabel(c: { payoutType: PayoutType; basePayAmount: string | number | null; rate: number }) {
-  const base = `$${Number(c.basePayAmount ?? 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}/post`;
+  const base =
+    c.basePayAmount === null || c.basePayAmount === undefined
+      ? BASE_PAY_SET_BY_TEAM
+      : `$${Number(c.basePayAmount).toLocaleString("en-US", { maximumFractionDigits: 2 })}/post`;
   const cpm = `$${c.rate.toFixed(2)}/1K views`;
   if (c.payoutType === "base_pay") return base;
   if (c.payoutType === "base_pay_cpm") return `${base} + ${cpm}`;
