@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { CampaignCover } from "./cover-art";
 import { PlatformIcons } from "./platform-icon";
 import { compactMoney, rateLabel } from "./format";
+import { BASE_PAY_SET_BY_TEAM } from "@/lib/clips/rules";
 
 const AUTO_ADVANCE_MS = 7000;
 
@@ -158,7 +159,13 @@ function HeroSlide({ campaign }: { campaign: DiscoverCampaign }) {
             <span className="text-text-primary">
               {campaign.payoutType !== "cpm" && (
                 <>
-                  <span className="font-semibold text-gold-light">{compactMoney(campaign.basePayAmount ?? 0)}</span>/post
+                  {campaign.basePayAmount == null ? (
+                    <span className="font-semibold text-gold-light">{BASE_PAY_SET_BY_TEAM}</span>
+                  ) : (
+                    <>
+                      <span className="font-semibold text-gold-light">{compactMoney(campaign.basePayAmount)}</span>/post
+                    </>
+                  )}
                   {campaign.payoutType === "base_pay_cpm" && " + "}
                 </>
               )}

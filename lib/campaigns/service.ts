@@ -92,9 +92,13 @@ export async function createCampaign(
 
 /** campaigns columns for a parsed pay type: CPM-only clears the base pay fields. */
 function payTypeColumns(p: { payoutType: "cpm" | "base_pay" | "base_pay_cpm"; basePayAmount?: number; basePayMinTier1Pct: number }) {
-  return p.payoutType === "cpm"
-    ? { payoutType: p.payoutType, basePayAmount: null, basePayMinTier1Pct: null }
-    : { payoutType: p.payoutType, basePayAmount: p.basePayAmount!.toFixed(2), basePayMinTier1Pct: String(p.basePayMinTier1Pct) };
+  if (p.payoutType === "cpm") return { payoutType: p.payoutType, basePayAmount: null, basePayMinTier1Pct: null };
+  // A blank amount stays null: the campaign shows "Set by team" until an Admin/Owner enters one.
+  return {
+    payoutType: p.payoutType,
+    basePayAmount: p.basePayAmount === undefined ? null : p.basePayAmount.toFixed(2),
+    basePayMinTier1Pct: String(p.basePayMinTier1Pct),
+  };
 }
 
 /**

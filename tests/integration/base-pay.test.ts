@@ -64,8 +64,12 @@ describe("campaign pay type", () => {
     expect(plain).toMatchObject({ payoutType: "cpm", basePayAmount: null, basePayMinTier1Pct: null });
   });
 
-  it("base pay needs an amount", async () => {
-    await expect(campaign("No amount", { payoutType: "base_pay_cpm" })).rejects.toThrow(/base pay per approved post/);
+  it("a base pay campaign can start with no amount (Set by team), and a typed $0 is still refused", async () => {
+    const c = await campaign("No amount", { payoutType: "base_pay_cpm" });
+    expect(c).toMatchObject({ payoutType: "base_pay_cpm", basePayAmount: null });
+    await expect(campaignSvc.updatePayType("owner", c.id, { payoutType: "base_pay_cpm", basePayAmount: "0", basePayMinTier1Pct: "30" })).rejects.toThrow(/more than \$0/);
+    const set = await campaignSvc.updatePayType("owner", c.id, { payoutType: "base_pay_cpm", basePayAmount: "", basePayMinTier1Pct: "40" });
+    expect(set).toMatchObject({ payoutType: "base_pay_cpm", basePayAmount: null, basePayMinTier1Pct: "40.00" });
   });
 
   it("a live campaign switches CPM only <-> Base pay + CPM, but never to or from Base pay only", async () => {

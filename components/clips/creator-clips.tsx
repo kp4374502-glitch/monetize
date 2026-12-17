@@ -39,13 +39,15 @@ export function CreatorClips({
   // The 7-day proof steps exist only on a campaign that pays CPM; a base-pay-only post has its own proof box.
   const cpmProof = requireAnalyticsProof && hasCpm(payoutType);
   const singleProof = usesSingleProof({ payoutType, requireAnalyticsProof });
+  // Until an Admin/Owner sets the amount, creators see a neutral phrase rather than "$0".
+  const basePayPhrase = basePay && basePay.amount !== null ? `${money(basePay.amount)} base pay` : "a base pay amount your team sets";
   const addHint = !basePay
     ? requireAnalyticsProof
       ? `Posts earn once they pass ${viewMinimum.toLocaleString()} views and are approved with analytics proof.`
       : `Posts earn once they pass ${viewMinimum.toLocaleString()} views and are approved. No analytics proof needed.`
     : payoutType === "base_pay"
-      ? `Each approved post earns ${money(basePay.amount)} base pay when at least ${basePay.minTier1Pct}% of its audience is US, UK, Canada or Australia.`
-      : `${requireAnalyticsWait ? "Submit one analytics proof 7 days after your post goes live." : "Submit one analytics proof for each post, as soon as you've added it."} It covers ${money(basePay.amount)} base pay (${basePay.minTier1Pct}%+ tier-1 audience) and CPM on your views.`;
+      ? `Each approved post earns ${basePayPhrase} when at least ${basePay.minTier1Pct}% of its audience is US, UK, Canada or Australia.`
+      : `${requireAnalyticsWait ? "Submit one analytics proof 7 days after your post goes live." : "Submit one analytics proof for each post, as soon as you've added it."} It covers ${basePayPhrase} (${basePay.minTier1Pct}%+ tier-1 audience) and CPM on your views.`;
   return (
     <>
       <Card>

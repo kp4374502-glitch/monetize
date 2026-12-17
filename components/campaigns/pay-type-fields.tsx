@@ -48,14 +48,17 @@ export function PayTypeFields({
       </Field>
       {basePay && (
         <>
-          <Field label="Base pay per approved post ($)">
+          <Field
+            label="Base pay per approved post ($)"
+            hint="Leave blank to show “Set by team” on Explore. No post can be base-pay approved until an amount is entered."
+          >
             <Input
               name="basePayAmount"
               type="number"
               step="0.01"
               min="0.01"
-              required
               defaultValue={defaultAmount ?? undefined}
+              placeholder="Set by team"
               data-testid="base-pay-amount-input"
             />
           </Field>

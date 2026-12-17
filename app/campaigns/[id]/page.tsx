@@ -88,7 +88,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
   // Base pay + CPM, each counted once approved (postEarnings).
   const myEarned = myClips.reduce((n, c) => n + postEarnings(c).total, 0);
   const basePay = hasBasePay(campaign.payoutType)
-    ? { amount: Number(campaign.basePayAmount ?? 0), minTier1Pct: Number(campaign.basePayMinTier1Pct ?? 0) }
+    ? { amount: campaign.basePayAmount == null ? null : Number(campaign.basePayAmount), minTier1Pct: Number(campaign.basePayMinTier1Pct ?? 0) }
     : null;
 
   return (

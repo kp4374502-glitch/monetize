@@ -1,4 +1,5 @@
 import { CheckCircle2, ExternalLink, TriangleAlert } from "lucide-react";
+import { BASE_PAY_SET_BY_TEAM } from "@/lib/clips/rules";
 import { ActionForm } from "@/components/action-form";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/card";
@@ -8,7 +9,8 @@ import { hasAnalyticsProof, postEarnings, type PayoutType } from "@/lib/clips/ru
 import { money, type ClipRow } from "./clip-parts";
 
 /** The campaign's base pay terms, as the cards need them. */
-export type BasePayTerms = { amount: number; minTier1Pct: number };
+/** amount is null while the campaign's base pay amount is still "Set by team". */
+export type BasePayTerms = { amount: number | null; minTier1Pct: number };
 
 function Status({ clip, singleProof }: { clip: ClipRow; singleProof: boolean }) {
   if (clip.basePayPaidStatus === "paid") return <span className="rounded-full bg-green-500/15 px-2 py-0.5 text-[11px] font-semibold text-green-400">Paid</span>;
@@ -52,7 +54,7 @@ export function BasePayReviewLine({
         <span className="font-semibold">Base pay</span>
         <Status clip={clip} singleProof={singleProof} />
         <span className="text-xs text-text-secondary">
-          ${terms.amount.toFixed(2)} if tier-1 ≥ {terms.minTier1Pct}%
+          {terms.amount === null ? BASE_PAY_SET_BY_TEAM : `$${terms.amount.toFixed(2)}`} if tier-1 ≥ {terms.minTier1Pct}%
         </span>
         <span className="ml-auto font-medium text-gold-light" data-testid="base-pay-amount">
           {clip.basePayStatus === "approved" ? money(clip.basePayAmount) : "—"}
@@ -126,7 +128,7 @@ export function BasePayCreatorLine({
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-semibold">Base pay</span>
         <Status clip={clip} singleProof={singleProof} />
-        <span className="ml-auto font-medium text-gold-light">{clip.basePayStatus === "approved" ? money(clip.basePayAmount) : `$${terms.amount.toFixed(2)}`}</span>
+        <span className="ml-auto font-medium text-gold-light">{clip.basePayStatus === "approved" ? money(clip.basePayAmount) : terms.amount === null ? BASE_PAY_SET_BY_TEAM : `$${terms.amount.toFixed(2)}`}</span>
       </div>
       {clip.basePayStatus === "approved" ? (
         <p className="mt-1.5 flex items-center gap-1.5 text-xs text-green-400">
@@ -149,7 +151,7 @@ export function BasePayCreatorLine({
             <p className="mt-1.5 flex items-start gap-1.5 text-xs text-text-secondary">
               <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-light" />
               <span>
-                Earn ${terms.amount.toFixed(2)} for this post when at least {terms.minTier1Pct}% of its audience is from the US, UK, Canada or
+                Earn {terms.amount === null ? "the base pay your team sets" : `$${terms.amount.toFixed(2)}`} for this post when at least {terms.minTier1Pct}% of its audience is from the US, UK, Canada or
                 Australia. Screen-record the post&apos;s analytics showing the audience by country, upload it to YouTube (unlisted) or Google
                 Drive, and paste the link here.
               </span>
