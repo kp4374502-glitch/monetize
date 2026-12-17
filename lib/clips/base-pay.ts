@@ -108,12 +108,10 @@ export async function reviewBasePay(actorId: string, campaignId: string, clipId:
     throw new Error("Access denied: only an Admin or Owner can change another reviewer's base pay decision.");
   }
 
-  const amount = Number(campaign.basePayAmount ?? 0);
   const minPct = Number(campaign.basePayMinTier1Pct ?? 0);
   const decision = basePayDecision(tier1Pct, minPct);
-  // A blank campaign amount doesn't block approval: the post is approved with no amount, and an Admin/Owner
-  // sets it per post (setBasePayAmount) before it can be marked paid.
-  if (decision.approved && amount > 0 && wouldExceedBudget(campaign.budgetSpent, amount, campaign.totalBudget)) {
+  const approvedAmount = approvalAmount(clip, campaign);
+  if (decision.approved && approvedAmount && wouldExceedBudget(campaign.budgetSpent, Number(approvedAmount), campaign.totalBudget)) {
     throw new Error("This base pay would exceed the campaign's total budget.");
   }
   const baseOnly = campaign.payoutType === "base_pay";
@@ -130,7 +128,7 @@ export async function reviewBasePay(actorId: string, campaignId: string, clipId:
       .set({
         basePayTier1Pct: String(tier1Pct),
         basePayStatus: decision.approved ? "approved" : "rejected",
-        basePayAmount: decision.approved && amount > 0 ? amount.toFixed(2) : null,
+        basePayAmount: decision.approved ? approvedAmount : null,
         basePayRejectionReason: decision.approved ? null : decision.reason,
         basePayReviewedBy: actorId,
         basePayReviewedAt: new Date(),
@@ -147,13 +145,24 @@ export async function reviewBasePay(actorId: string, campaignId: string, clipId:
       clipId,
       type: decision.approved ? "clip_approved" : "clip_rejected",
       message: decision.approved
-        ? amount > 0
-          ? `Base pay approved: $${amount.toFixed(2)} added to your post.`
+        ? approvedAmount
+          ? `Base pay approved: $${Number(approvedAmount).toFixed(2)} added to your post.`
           : "Base pay approved. Your team will add the amount to your post shortly."
         : `Base pay not approved: ${decision.reason}`,
     });
     return row;
   });
+}
+
+/**
+ * The amount an approved post is credited with: the amount already on the post (set per post, or
+ * snapshotted at an earlier approval), else the campaign's amount. Null when neither is set, which
+ * approves the post with "Set by team" until an Admin/Owner enters it.
+ */
+function approvalAmount(clip: Clip, campaign: Campaign): string | null {
+  if (clip.basePayAmount) return clip.basePayAmount;
+  const campaignAmount = Number(campaign.basePayAmount ?? 0);
+  return campaignAmount > 0 ? campaignAmount.toFixed(2) : null;
 }
 
 const amountSchema = z.coerce.number({ error: "Enter the base pay amount" }).positive("Base pay must be more than $0");
@@ -171,9 +180,9 @@ export async function setBasePayAmount(actorId: string, campaignId: string, clip
   const clip = await loadClip(campaignId, clipId);
   const campaign = await loadCampaign(campaignId);
   if (!hasBasePay(campaign.payoutType)) throw new Error(NOT_BASE_PAY);
-  if (clip.basePayStatus !== "approved") throw new Error("Base pay can be set once this post's base pay is approved.");
   if (clip.basePayPaidStatus === "paid") throw new Error("Base pay on this post has already been paid, so its amount can't change.");
-  if (wouldExceedBudget(campaign.budgetSpent, amount, campaign.totalBudget)) {
+  if (clip.basePayStatus === "rejected") throw new Error("This post's base pay was not approved, so it has no amount to set.");
+  if (clip.basePayStatus === "approved" && wouldExceedBudget(campaign.budgetSpent, amount, campaign.totalBudget)) {
     throw new Error("This base pay would exceed the campaign's total budget.");
   }
   const money = amount.toFixed(2);
@@ -190,14 +199,16 @@ export async function setBasePayAmount(actorId: string, campaignId: string, clip
       .set({ basePayAmount: money })
       .where(and(eq(clips.id, clipId), eq(clips.campaignId, campaignId), eq(clips.basePayPaidStatus, "unpaid")))
       .returning();
-    await notify(tx, {
-      userId: clip.creatorUserId,
-      campaignId,
-      clipId,
-      type: "clip_approved",
-      message: `Base pay: $${money} set for your post.`,
-    });
-    return `Base pay set to $${money}.`;
+    if (clip.basePayStatus === "approved") {
+      await notify(tx, {
+        userId: clip.creatorUserId,
+        campaignId,
+        clipId,
+        type: "clip_approved",
+        message: `Base pay: $${money} set for your post.`,
+      });
+    }
+    return `Base pay amount set to $${money}.`;
   });
 }
 
@@ -206,7 +217,7 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 /** What base pay would be added to the post if it were decided at this tier-1 % now (0 if none, or already credited). */
 export function basePayToAdd(clip: Clip, campaign: Campaign, tier1Pct: number): number {
   if (clip.basePayPaidStatus === "paid" || clip.basePayStatus === "approved") return 0;
-  return basePayDecision(tier1Pct, Number(campaign.basePayMinTier1Pct ?? 0)).approved ? Number(campaign.basePayAmount ?? 0) : 0;
+  return basePayDecision(tier1Pct, Number(campaign.basePayMinTier1Pct ?? 0)).approved ? Number(approvalAmount(clip, campaign) ?? 0) : 0;
 }
 
 /**
@@ -220,12 +231,10 @@ export async function decideBasePayFromAnalytics(
   { actorId, clip, campaign, tier1Pct }: { actorId: string; clip: Clip; campaign: Campaign; tier1Pct: number },
 ): Promise<string> {
   if (clip.basePayPaidStatus === "paid") return "";
-  const amount = Number(campaign.basePayAmount ?? 0);
   const decision = basePayDecision(tier1Pct, Number(campaign.basePayMinTier1Pct ?? 0));
-  // A post already credited keeps the amount snapshotted then, even if the campaign's amount changed since.
-  // With no campaign amount the post is approved with a blank amount, which an Admin/Owner sets per post.
-  const credited =
-    clip.basePayStatus === "approved" && clip.basePayAmount ? clip.basePayAmount : amount > 0 ? amount.toFixed(2) : null;
+  // The post's own amount (set per post, or snapshotted when it was credited) wins over the campaign's; with
+  // neither, the post is approved with a blank amount, which an Admin/Owner sets per post.
+  const credited = approvalAmount(clip, campaign);
 
   await tx.insert(clipReviewEvents).values({
     clipId: clip.id,

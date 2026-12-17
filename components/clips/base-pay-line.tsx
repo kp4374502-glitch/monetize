@@ -95,7 +95,7 @@ export function BasePayReviewLine({
           {!clip.clipApproved && <span className="text-xs text-text-secondary">Needs Post Approve first.</span>}
         </ActionForm>
       )}
-      {canMarkPaid && clip.basePayStatus === "approved" && clip.basePayPaidStatus === "unpaid" && (
+      {canMarkPaid && clip.basePayStatus !== "rejected" && clip.basePayPaidStatus !== "paid" && (
         <ActionForm action={setBasePayAmountAction.bind(null, campaignId, clip.id)} className="mt-2 flex flex-wrap items-center gap-2">
           <Input
             name="amount"

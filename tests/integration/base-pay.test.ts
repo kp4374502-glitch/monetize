@@ -208,6 +208,16 @@ describe("Base pay + CPM post (Wayinvideo): one analytics proof, one Analytics A
     expect(await row(id)).toMatchObject({ basePayAmount: "45.00", basePayPaidStatus: "paid" });
   });
 
+  it("an Admin/Owner can set a post's amount before it's approved, and that amount is credited on approval", async () => {
+    const c = await campaign("Amount first", { payoutType: "base_pay_cpm", basePayMinTier1Pct: 30 });
+    const id = await ready(c.id, 40);
+    await expect(basePay.setBasePayAmount("mod", c.id, id, 45)).rejects.toThrow(/Access denied/);
+    await basePay.setBasePayAmount("owner", c.id, id, 45);
+    expect(await row(id)).toMatchObject({ basePayStatus: null, basePayAmount: "45.00" });
+    await svc.reviewClip("mod", c.id, id, { action: "approve" });
+    expect(await row(id)).toMatchObject({ status: "approved", basePayStatus: "approved", basePayAmount: "45.00" });
+  });
+
   it("refuses an approval whose base pay + CPM would exceed the budget, changing nothing", async () => {
     const c = await campaign("Wayin budget", { ...wayin, totalBudget: 35 });
     const id = await ready(c.id, 60); // CPM $12 fits, $12 + $30 does not
